@@ -2,7 +2,7 @@
 
 This is a decompilation of Japanese Pokémon FireRed and LeafGreen, based on [the decompilation work of English Pokémon FireRed and LeafGreen](https://github.com/pret/pokefirered) by PRET.
 
-It builds the following ROM images:
+It builds the following roms:
 
 * [**pokefirered_jp.gba**](https://datomatic.no-intro.org/index.php?page=show_record&s=23&n=1341)  `sha1: 04139887b6cd8f53269aca098295b006ddba6cfe`
 * [**pokeleafgreen_jp.gba**](https://datomatic.no-intro.org/index.php?page=show_record&s=23&n=1343) `sha1: 5946f1b59e8d71cc61249661464d864185c92a5f`
