@@ -1,0 +1,1814 @@
+#include "global.h"
+#include "bg.h"
+#include "gflib.h"
+#include "gpu_regs.h"
+#include "help_system.h"
+#include "m4a.h"
+#include "main.h"
+#include "menu.h"
+#include "new_menu_helpers.h"
+#include "palette.h"
+#include "scanline_effect.h"
+#include "sprite.h"
+#include "string_util.h"
+#include "task.h"
+#include "text.h"
+#include "title_screen.h"
+#include "trainer_pokemon_sprites.h"
+#include "window.h"
+
+#include "constants/songs.h"
+
+// Sound Check is available in the Japanese releases.
+
+EWRAM_DATA static u8 sFastForward = 0;
+
+enum
+{
+    WIN_TITLE,
+    WIN_BGM,
+    WIN_SE,
+    WIN_COUNT
+};
+
+#define WIN_DRIVER 0
+
+// Text metrics of the sound test screens.
+#define PAN_TEST_COLUMN_WIDTH  10
+#define PAN_TEST_ROW_HEIGHT  14
+
+#define tWindowSelected data[0]
+#define tBgmIndex       data[1]
+#define tSeIndex        data[2]
+#define tCurrentBgm     data[3]
+#define tCurrentSe      data[4]
+#define tSubmenu        data[14]
+#define tSubmenuState   data[15]
+
+#define SND_LR_LEFT     0
+#define SND_LR_RIGHT    1
+
+// Song number ranges.
+#define SND_BGM_FIRST   255     // (256 - 1)
+#define SND_BGM_LAST    346
+#define SND_SE_FIRST    0
+#define SND_SE_LAST     255
+
+// Characters appended to the formatted numbers (Japanese charmap).
+#define SND_CHAR_SPACE  0x00
+#define SND_CHAR_ZERO   0xA1
+#define SND_CHAR_DASH   0xAE
+#define SND_CHAR_ELLIPSIS 0xB0
+#define SND_CHAR_EOM    0xFF
+
+// Number of rows of the sound driver test menu.
+#define SND_DRV_MENU_MAX      9
+#define SND_DRV_VOICE_NUM_MAX (388 - 1)
+
+// Row indices of the sound driver test menu.
+enum
+{
+    SND_DRV_VOICE = 0,
+    SND_DRV_VOLUME,
+    SND_DRV_PANPOT,
+    SND_DRV_PITCH,
+    SND_DRV_LENGTH,
+    SND_DRV_RELEASE,
+    SND_DRV_PROGRESS,
+    SND_DRV_CHORUS,
+    SND_DRV_PRIORITY,
+};
+
+extern struct ToneData gCryTable[];
+extern struct ToneData gCryTable_Reverse[];
+
+// Retail layout of the screen's frame data and window templates (Japanese 0x3A8818).
+static const u32 sSoundTestBgTemplates[] = { 0x000001F0 };
+
+static const struct WindowTemplate sSoundTestWindowTemplates[] =
+{
+    { 0x00, 0x01, 0x01, 0x1C, 0x04, 0x0F, 0x0014 },
+    { 0x00, 0x01, 0x08, 0x1C, 0x04, 0x0F, 0x0084 },
+    { 0x00, 0x01, 0x0F, 0x1C, 0x04, 0x0F, 0x00F4 },
+    DUMMY_WIN_TEMPLATE,
+};
+
+static const u8 *const sBgmNames[];
+static const u8 *const sSeNames[];
+static void SoundTest_InitGpu(void);
+static void SoundTest_InitUtility(void);
+static void SoundTest_InitRegisters(void);
+static void SoundTest_InitScroll(void);
+void Task_SoundTestOpenSubmenu(u8 taskId);
+void Task_SoundTestInitDriver(u8 taskId);
+void Task_SoundTestHandleDriverInput(u8 taskId);
+static void SoundTest_TestDriverPrintNumber(s8 step);
+static void SoundTest_TestDriverDrawScreen(void);
+static void SoundTest_PrintNumberAt(s32 value, u16 left, u16 top, u8 digits);
+void Task_SoundTestInitPanning(u8 taskId);
+void Task_SoundTestUpdatePanning(u8 taskId);
+static void SoundTest_PlayMoveSeDrawScreen(void);
+void Task_SoundTestReturnToMenu(u8 taskId);
+void Task_SoundTestInit(u8 taskId);
+void Task_SoundTestDrawMenu(u8 taskId);
+static void SoundTest_SetCursorPos(u8 selection);
+static void SoundTest_ShowWindow(u8 windowId);
+static void SoundTest_RemoveWindow(u8 windowId);
+static void SoundTest_PrintNumber(u16 songId, u8 windowId);
+static void SoundTest_PrintSongName(const u8 *songName, u8 windowId);
+void Task_SoundTestHandleInput(u8 taskId);
+void Task_SoundTestExit(u8 taskId);
+
+void CB2_SoundTestMain(void)
+{
+    RunTasks();
+    AnimateSprites();
+    BuildOamBuffer();
+    UpdatePaletteFade();
+}
+
+void VBlankCB_SoundTest(void)
+{
+    LoadOam();
+    ProcessSpriteCopyRequests();
+    TransferPlttBuffer();
+
+    if (sFastForward)
+    {
+        m4aSoundMain();
+        m4aSoundMain();
+        m4aSoundMain();
+    }
+}
+
+void CB2_InitSoundTest(void)
+{
+    u8 taskId;
+
+    switch (gMain.state)
+    {
+    case 0:
+        SetVBlankCallback(NULL);
+        SoundTest_InitGpu();
+        HelpSystem_Disable();
+        gMain.state++;
+        break;
+    case 1:
+        SoundTest_InitUtility();
+        gMain.state++;
+        break;
+    case 2:
+        ResetBgsAndClearDma3BusyFlags(0);
+        InitBgsFromTemplates(0, (const struct BgTemplate *)sSoundTestBgTemplates,
+                             ARRAY_COUNT(sSoundTestBgTemplates));
+        SoundTest_InitScroll();
+        gMain.state++;
+        break;
+    case 3:
+        gMain.state++;
+        break;
+    case 4:
+        if (IsDma3ManagerBusyWithBgCopy() == TRUE)
+            return;
+        ShowBg(0);
+        gMain.state++;
+        break;
+    case 5:
+        InitWindows(sSoundTestWindowTemplates);
+        DeactivateAllTextPrinters();
+        LoadStdWindowFrameGfx();
+        gMain.state++;
+        break;
+    case 6:
+        BeginNormalPaletteFade(0xFFFFFFFF, 0, 16, 0, 0);
+        gMain.state++;
+        break;
+    case 7:
+        SoundTest_InitRegisters();
+        SetGpuReg(REG_OFFSET_WININ, 0x1111);
+        SetGpuReg(REG_OFFSET_WINOUT, 0x0031);
+        SetGpuReg(REG_OFFSET_BLDCNT, 0x00E1);
+        SetGpuReg(REG_OFFSET_BLDALPHA, 0);
+        SetGpuReg(REG_OFFSET_BLDY, 7);
+        EnableInterrupts(INTR_FLAG_VBLANK);
+        SetVBlankCallback(VBlankCB_SoundTest);
+        SetMainCallback2(CB2_SoundTestMain);
+        taskId = CreateTask(Task_SoundTestInit, 0);
+        gTasks[taskId].data[0] = 0;
+        gTasks[taskId].data[1] = 0;
+        gTasks[taskId].data[2] = 0;
+        gTasks[taskId].data[3] = 0;
+        gTasks[taskId].data[4] = 0;
+        sFastForward = 0;
+        m4aSoundInit();
+        gMain.state = 0;
+        return;
+    }
+}
+
+void Task_SoundTestInit(u8 taskId)
+{
+    u8 titleText[] = { 0x5B, 0x53, 0x7E, 0x95, 0x61, 0x82, 0xA0, 0x58, 0x00, 0xBB, 0xB0,
+                       0x0B, 0x02, 0x0E, 0x02, 0x00, 0xBC, 0xB0, 0x05, 0x2C, 0x28, 0xFF };
+    u8 bgmText[] = { 0xBC, 0xC1, 0xC7, 0xFF };
+    u8 seText[] = { 0xCD, 0xBF, 0x00, 0xFF };
+    u8 lrText[] = { 0xC6, 0xB0, 0xCF, 0xCA, 0x00, 0xCC, 0xB0, 0xBE, 0xC9, 0xD1, 0xC8, 0xFF };
+    u8 driverText[] = { 0xCC, 0xB0, 0xBE, 0xCC, 0xC3, 0xD0, 0xBF, 0xCC,
+                        0xAE, 0xCE, 0xBF, 0xCD, 0xCE, 0xFF };
+
+    if (gPaletteFade.active == FALSE)
+    {
+        SetStdWindowBorderStyle(WIN_TITLE, FALSE);
+        AddTextPrinterParameterized(WIN_TITLE, FONT_NORMAL, titleText, 0, 0, 0xFF, NULL);
+        AddTextPrinterParameterized(WIN_TITLE, FONT_NORMAL, driverText, 100, 14, 0xFF, NULL);
+        SoundTest_ShowWindow(WIN_TITLE);
+
+        SetStdWindowBorderStyle(WIN_BGM, FALSE);
+        AddTextPrinterParameterized(WIN_BGM, FONT_NORMAL, bgmText, 0, 0, 0xFF, NULL);
+        AddTextPrinterParameterized(WIN_BGM, FONT_NORMAL, lrText, 100, 0, 0xFF, NULL);
+        SoundTest_ShowWindow(WIN_BGM);
+
+        SetStdWindowBorderStyle(WIN_SE, FALSE);
+        AddTextPrinterParameterized(WIN_SE, FONT_NORMAL, seText, 0, 0, 0xFF, NULL);
+        AddTextPrinterParameterized(WIN_SE, FONT_NORMAL, lrText, 100, 0, 0xFF, NULL);
+        SoundTest_ShowWindow(WIN_SE);
+
+        SetGpuReg(REG_OFFSET_WIN0H, 239);
+        SetGpuReg(REG_OFFSET_WIN0V, 48);
+
+        SoundTest_SetCursorPos(0);
+        gTasks[taskId].func = Task_SoundTestDrawMenu;
+    }
+}
+
+void Task_SoundTestDrawMenu(u8 taskId)
+{
+    struct Task *task = &gTasks[taskId];
+
+    FillWindowPixelRect(WIN_BGM, 0x11, 0, 14, 224, 12);
+    SoundTest_PrintNumber(task->data[1] + 255, WIN_BGM);
+    SoundTest_PrintSongName(sBgmNames[(s16)task->data[1]], WIN_BGM);
+
+    FillWindowPixelRect(WIN_SE, 0x11, 0, 14, 224, 12);
+    SoundTest_PrintNumber(task->data[2], WIN_SE);
+    SoundTest_PrintSongName(sSeNames[(s16)task->data[2]], WIN_SE);
+
+    task->func = Task_SoundTestHandleInput;
+}
+
+static u8 SoundTest_ProcessInput(u8 taskId)
+{
+    struct Task *menuTask = &gTasks[taskId];
+
+    // Jump to the sound driver test screen.
+    if (gMain.newKeys & R_BUTTON)
+    {
+        menuTask->tSubmenu = SND_LR_RIGHT;
+        menuTask->tSubmenuState = 0;
+        menuTask->func = Task_SoundTestOpenSubmenu;
+        return 0;
+    }
+
+    // Jump to the move sound effect test screen.
+    if (gMain.newKeys & L_BUTTON)
+    {
+        menuTask->tSubmenu = SND_LR_LEFT;
+        menuTask->tSubmenuState = 0;
+        menuTask->func = Task_SoundTestOpenSubmenu;
+        return 0;
+    }
+
+    // Play the selected song.
+    if (gMain.newKeys & A_BUTTON)
+    {
+        if (menuTask->tWindowSelected)
+        {
+            // Playing a sound effect.
+            if (menuTask->tCurrentSe)
+            {
+                if (menuTask->tSeIndex)
+                {
+                    m4aSongNumStop(menuTask->tCurrentSe + SND_SE_FIRST);
+                    m4aSongNumStart(menuTask->tSeIndex + SND_SE_FIRST);
+                    menuTask->tCurrentSe = menuTask->tSeIndex;
+                }
+                else
+                {
+                    // No sound effect selected, stop the current one.
+                    m4aSongNumStop(menuTask->tCurrentSe + SND_SE_FIRST);
+                    menuTask->tCurrentSe = 0;
+                }
+            }
+            else
+            {
+                if (menuTask->tSeIndex)
+                {
+                    m4aSongNumStart(menuTask->tSeIndex + SND_SE_FIRST);
+                    menuTask->tCurrentSe = menuTask->tSeIndex;
+                }
+            }
+        }
+        else
+        {
+            // Playing background music.
+            if (menuTask->tCurrentBgm)
+            {
+                if (menuTask->tBgmIndex)
+                {
+                    m4aSongNumStop(menuTask->tCurrentBgm + SND_BGM_FIRST);
+                    m4aSongNumStart(menuTask->tBgmIndex + SND_BGM_FIRST);
+                    menuTask->tCurrentBgm = menuTask->tBgmIndex;
+                }
+                else
+                {
+                    // No background music selected, stop the current one.
+                    m4aSongNumStop(menuTask->tCurrentBgm + SND_BGM_FIRST);
+                    menuTask->tCurrentBgm = 0;
+                }
+            }
+            else
+            {
+                if (menuTask->tBgmIndex)
+                {
+                    m4aSongNumStart(menuTask->tBgmIndex + SND_BGM_FIRST);
+                    menuTask->tCurrentBgm = menuTask->tBgmIndex;
+                }
+            }
+        }
+
+        return 0;
+    }
+
+    // Leave the sound test screen.
+    if (gMain.newKeys & B_BUTTON)
+    {
+        HelpSystem_Enable();
+        m4aSongNumStart(SE_SELECT);
+        BeginNormalPaletteFade(0xFFFFFFFF, 0, 0, 16, 0);
+        menuTask->func = Task_SoundTestExit;
+        return 0;
+    }
+
+    // Change between the BGM and SE list.
+    if ((gMain.newAndRepeatedKeys & DPAD_UP) || (gMain.newAndRepeatedKeys & DPAD_DOWN))
+    {
+        menuTask->tWindowSelected ^= 1;
+        SoundTest_SetCursorPos(menuTask->tWindowSelected);
+        return 0;
+    }
+
+    // Decrement the selected song number.
+    if (gMain.newAndRepeatedKeys & DPAD_RIGHT)
+    {
+        if (menuTask->tWindowSelected)
+        {
+            // SE
+            if (menuTask->tSeIndex > 0)
+                menuTask->tSeIndex--;
+            else
+                menuTask->tSeIndex = (SND_SE_LAST - SND_SE_FIRST);
+        }
+        else
+        {
+            // BGM
+            if (menuTask->tBgmIndex > 0)
+                menuTask->tBgmIndex--;
+            else
+                menuTask->tBgmIndex = (SND_BGM_LAST - SND_BGM_FIRST);
+        }
+        return 1;
+    }
+
+    // Increment the selected song number.
+    if (gMain.newAndRepeatedKeys & DPAD_LEFT)
+    {
+        if (menuTask->tWindowSelected)
+        {
+            // SE
+            if (menuTask->tSeIndex < (SND_SE_LAST - SND_SE_FIRST))
+                menuTask->tSeIndex++;
+            else
+                menuTask->tSeIndex = 0;
+        }
+        else
+        {
+            // BGM
+            if (menuTask->tBgmIndex < (SND_BGM_LAST - SND_BGM_FIRST))
+                menuTask->tBgmIndex++;
+            else
+                menuTask->tBgmIndex = 0;
+        }
+        return 1;
+    }
+
+    if (gMain.heldKeys & SELECT_BUTTON)
+        sFastForward = 1;
+    else
+        sFastForward = 0;
+
+    return 0;
+}
+
+void Task_SoundTestHandleInput(u8 taskId)
+{
+    if (SoundTest_ProcessInput(taskId))
+        gTasks[taskId].func = Task_SoundTestDrawMenu;
+}
+
+void Task_SoundTestExit(u8 taskId)
+{
+    u8 windowId;
+
+    if (gPaletteFade.active == FALSE)
+    {
+        // Release the bitmaps.
+        for (windowId = 0; windowId < WIN_COUNT; windowId++)
+            SoundTest_RemoveWindow(windowId);
+
+        DestroyTask(taskId);
+        SetMainCallback2(CB2_InitTitleScreen);
+    }
+}
+
+static void SoundTest_SetCursorPos(u8 selection)
+{
+    switch (selection)
+    {
+    case 0:
+        SetGpuReg(REG_OFFSET_WIN1H, WIN_RANGE(0, 239));      // BGM
+        SetGpuReg(REG_OFFSET_WIN1V, WIN_RANGE(56, 104));
+        break;
+    case 1:
+        SetGpuReg(REG_OFFSET_WIN1H, WIN_RANGE(0, 239));      // SE
+        SetGpuReg(REG_OFFSET_WIN1V, WIN_RANGE(112, DISPLAY_HEIGHT));
+        break;
+    }
+}
+
+static void SoundTest_PrintNumber(u16 songId, u8 windowId)
+{
+    // Convert the number to a string.
+    ConvertIntToDecimalStringN(gStringVar1, songId, STR_CONV_MODE_RIGHT_ALIGN, 3);
+    gStringVar1[3] = SND_CHAR_ELLIPSIS;
+    gStringVar1[4] = SND_CHAR_EOM;
+
+    AddTextPrinterParameterized(windowId, FONT_NORMAL, gStringVar1, 0, 14, 0xFF, NULL);
+    SoundTest_ShowWindow(windowId);
+}
+
+static void SoundTest_PrintSongName(const u8 *songName, u8 windowId)
+{
+    u8 charIndex, songNameBuffer[16];
+
+    for (charIndex = 0; charIndex < 16; charIndex++)
+        songNameBuffer[charIndex] = SND_CHAR_SPACE;
+
+    songNameBuffer[15] = SND_CHAR_EOM;
+
+    charIndex = 0;
+    while ((songName[charIndex] != SND_CHAR_EOM) && (charIndex < 15))
+    {
+        songNameBuffer[charIndex] = songName[charIndex];
+        charIndex++;
+    }
+
+    AddTextPrinterParameterized(windowId, FONT_NORMAL, songNameBuffer, 40, 14, 0xFF, NULL);
+    SoundTest_ShowWindow(windowId);
+}
+
+// Window used by the sound driver test screen (Japanese 0x3A8874).
+static const struct WindowTemplate sSoundDrvWindowTemplates[] =
+{
+    { 0x00, 0x01, 0x01, 0x1C, 0x12, 0x0F, 0x0014 },
+    DUMMY_WIN_TEMPLATE,
+};
+
+void Task_SoundTestOpenSubmenu(u8 taskId)
+{
+    struct Task *menuTask = &gTasks[taskId];
+    u8 windowId;
+
+    switch (menuTask->tSubmenuState)
+    {
+    case 0:
+        // Release the bitmaps.
+        for (windowId = 0; windowId < WIN_COUNT; windowId++)
+            SoundTest_RemoveWindow(windowId);
+        FreeAllWindowBuffers();
+
+        ResetBgsAndClearDma3BusyFlags(0);
+        InitBgsFromTemplates(0, (const struct BgTemplate *)sSoundTestBgTemplates,
+                             ARRAY_COUNT(sSoundTestBgTemplates));
+        menuTask->tSubmenuState++;
+        break;
+    case 1:
+        if (IsDma3ManagerBusyWithBgCopy() == TRUE)
+            return;
+
+        InitWindows(sSoundDrvWindowTemplates);
+        SetStdWindowBorderStyle(WIN_DRIVER, TRUE);
+        menuTask->tSubmenuState++;
+        break;
+    case 2:
+        ShowBg(0);
+        SetGpuReg(REG_OFFSET_DISPCNT, DISPCNT_OBJ_1D_MAP | DISPCNT_BG0_ON
+                                      | DISPCNT_WIN0_ON | DISPCNT_OBJ_ON);
+
+        if (menuTask->tSubmenu == SND_LR_LEFT)
+            menuTask->func = Task_SoundTestInitPanning;
+        else
+            menuTask->func = Task_SoundTestInitDriver;
+        break;
+    }
+}
+
+// State of the sound driver test.
+static EWRAM_DATA u8 sIsCryPlaying = 0;
+static EWRAM_DATA u8 sWasCryPlaying = 0;
+static EWRAM_DATA s32 sDriverParams[SND_DRV_MENU_MAX] = {0};
+static EWRAM_DATA u8 sReverseCry = 0;
+static EWRAM_DATA u8 sIsStereoEnabled = 0;
+struct MusicPlayerInfo *sCryPlayer;
+
+void Task_SoundTestInitDriver(u8 taskId)
+{
+    // "B button: back"
+    u8 backText[] = { 0xBC, 0x9A, 0x60, 0x7E, 0x44, 0x00, 0x23, 0x45, 0x29, 0xFF };
+    // "A button: play"
+    u8 playText[] = { 0xBB, 0x9A, 0x60, 0x7E, 0x44, 0x00, 0x0B, 0x02, 0x0E, 0x02, 0xFF };
+    // "VOICE"
+    u8 voiceText[] = { 0xD0, 0xC9, 0xC3, 0xBD, 0xBF, 0xB0, 0xB0, 0xB0, 0xB0, 0xFF };
+    // "VOLUME"
+    u8 volumeText[] = { 0xD0, 0xC9, 0xC6, 0xCF, 0xC7, 0xBF, 0xB0, 0xB0, 0xB0, 0xFF };
+    // "PANPOT"
+    u8 panpotText[] = { 0xCA, 0xBB, 0xC8, 0xCA, 0xC9, 0xCE, 0xB0, 0xB0, 0xB0, 0xFF };
+    // "PITCH"
+    u8 pitchText[] = { 0xCA, 0xC3, 0xCE, 0xBD, 0xC2, 0xB0, 0xB0, 0xB0, 0xB0, 0xFF };
+    // "LENGTH"
+    u8 lengthText[] = { 0xC6, 0xBF, 0xC8, 0xC1, 0xCE, 0xC2, 0xB0, 0xB0, 0xB0, 0xFF };
+    // "RELEASE"
+    u8 releaseText[] = { 0xCC, 0xBF, 0xC6, 0xBF, 0xBB, 0xCD, 0xBF, 0xB0, 0xB0, 0xFF };
+    // "PROGRESS"
+    u8 progressText[] = { 0xCA, 0xCC, 0xC9, 0xC1, 0xCC, 0xBF, 0xCD, 0xCD, 0xB0, 0xFF };
+    // "CHORUS"
+    u8 chorusText[] = { 0xBD, 0xC2, 0xC9, 0xCC, 0xCF, 0xCD, 0xB0, 0xB0, 0xB0, 0xFF };
+    // "PRIORITY"
+    u8 priorityText[] = { 0xCA, 0xCC, 0xC3, 0xC9, 0xCC, 0xC3, 0xCE, 0xD3, 0xB0, 0xFF };
+    // "playing"
+    u8 playingText[] = { 0x0B, 0x02, 0x0E, 0x02, 0x11, 0x25, 0x03, 0xB0, 0xFF };
+    // "reversed"
+    u8 reverseText[] = { 0x1A, 0x2E, 0x13, 0x2E, 0xB0, 0xB0, 0xB0, 0xB0, 0xFF };
+    // "stereo"
+    u8 stereoText[] = { 0x5D, 0x63, 0x7A, 0x55, 0xB0, 0xB0, 0xB0, 0xB0, 0xFF };
+
+    SetStdWindowBorderStyle(WIN_DRIVER, FALSE);
+
+    AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, backText, 136, 16, 0xFF, NULL);
+    AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, playText, 136, 32, 0xFF, NULL);
+
+    AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, playingText, 136, 80, 0xFF, NULL);
+    AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, reverseText, 136, 96, 0xFF, NULL);
+    AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, stereoText, 136, 112, 0xFF, NULL);
+
+    AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, voiceText, 8, 0, 0xFF, NULL);
+    AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, volumeText, 8, 16, 0xFF, NULL);
+    AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, panpotText, 8, 32, 0xFF, NULL);
+    AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, pitchText, 8, 48, 0xFF, NULL);
+    AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, lengthText, 8, 64, 0xFF, NULL);
+    AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, releaseText, 8, 80, 0xFF, NULL);
+    AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, progressText, 8, 96, 0xFF, NULL);
+    AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, chorusText, 8, 112, 0xFF, NULL);
+    AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, priorityText, 8, 128, 0xFF, NULL);
+
+    SetGpuReg(REG_OFFSET_WIN0H, WIN_RANGE(0, DISPLAY_WIDTH));
+    SetGpuReg(REG_OFFSET_WIN0V, WIN_RANGE(0, DISPLAY_HEIGHT));
+
+    sIsCryPlaying = 0;
+    sWasCryPlaying = 0;
+    sCryPlayer = 0;
+    sReverseCry = 0;
+    sIsStereoEnabled = 1;
+    sDriverParams[SND_DRV_VOICE] = 0;
+    sDriverParams[SND_DRV_VOLUME] = 120;
+    sDriverParams[SND_DRV_PANPOT] = 0;
+    sDriverParams[SND_DRV_PITCH] = 15360;
+    sDriverParams[SND_DRV_LENGTH] = 180;
+    sDriverParams[SND_DRV_PROGRESS] = 0;
+    sDriverParams[SND_DRV_RELEASE] = 0;
+    sDriverParams[SND_DRV_CHORUS] = 0;
+    sDriverParams[SND_DRV_PRIORITY] = 2;
+
+    SoundTest_TestDriverDrawScreen();
+    InitMenuDefaultCursorHeight(WIN_DRIVER, FONT_NORMAL_COPY_1, 0, 0, SND_DRV_MENU_MAX, 0);
+    gTasks[taskId].func = Task_SoundTestHandleDriverInput;
+}
+
+void Task_SoundTestHandleDriverInput(u8 taskId)
+{
+    u8 cryBank;
+    u8 cryIndex;
+
+    // Back to the sound check screen.
+    if (gMain.newKeys & B_BUTTON)
+    {
+        gTasks[taskId].tSubmenuState = 0;
+        gTasks[taskId].func = Task_SoundTestReturnToMenu;
+        return;
+    }
+
+    // Move the cursor.
+    if (gMain.newAndRepeatedKeys & DPAD_UP)
+    {
+        Menu_MoveCursorNoWrapAround(-1);
+        return;
+    }
+    if (gMain.newAndRepeatedKeys & DPAD_DOWN)
+    {
+        Menu_MoveCursorNoWrapAround(1);
+        return;
+    }
+
+    // Toggle the reverse playback.
+    if (gMain.newKeys & START_BUTTON)
+    {
+        sReverseCry ^= 1;
+        SoundTest_TestDriverDrawScreen();
+        return;
+    }
+
+    // Toggle mono and stereo.
+    if (gMain.newKeys & SELECT_BUTTON)
+    {
+        sIsStereoEnabled ^= 1;
+        SoundTest_TestDriverDrawScreen();
+        SetPokemonCryStereo(sIsStereoEnabled);
+        return;
+    }
+
+    // Step forward by ten.
+    if (gMain.newAndRepeatedKeys & R_BUTTON)
+    {
+        SoundTest_TestDriverPrintNumber(10);
+        SoundTest_TestDriverDrawScreen();
+        return;
+    }
+
+    // Step back by ten.
+    if (gMain.newAndRepeatedKeys & L_BUTTON)
+    {
+        SoundTest_TestDriverPrintNumber(-10);
+        SoundTest_TestDriverDrawScreen();
+        return;
+    }
+
+    // Step back by one.
+    if (gMain.newAndRepeatedKeys & DPAD_LEFT)
+    {
+        SoundTest_TestDriverPrintNumber(-1);
+        SoundTest_TestDriverDrawScreen();
+        return;
+    }
+
+    // Step forward by one.
+    if (gMain.newAndRepeatedKeys & DPAD_RIGHT)
+    {
+        SoundTest_TestDriverPrintNumber(1);
+        SoundTest_TestDriverDrawScreen();
+        return;
+    }
+
+    // Play the selected voice.
+    if (gMain.newKeys & A_BUTTON)
+    {
+        SetPokemonCryVolume(sDriverParams[SND_DRV_VOLUME]);
+        SetPokemonCryPanpot(sDriverParams[SND_DRV_PANPOT]);
+        SetPokemonCryPitch(sDriverParams[SND_DRV_PITCH]);
+        SetPokemonCryLength(sDriverParams[SND_DRV_LENGTH]);
+        SetPokemonCryProgress(sDriverParams[SND_DRV_PROGRESS]);
+        SetPokemonCryRelease(sDriverParams[SND_DRV_RELEASE]);
+        SetPokemonCryChorus(sDriverParams[SND_DRV_CHORUS]);
+        SetPokemonCryPriority(sDriverParams[SND_DRV_PRIORITY]);
+
+        cryIndex = sDriverParams[SND_DRV_VOICE] % 128;
+        cryBank = sDriverParams[SND_DRV_VOICE] / 128;
+
+        switch (cryBank)
+        {
+        case 0:
+            if (sReverseCry)
+                sCryPlayer = SetPokemonCryTone(&gCryTable_Reverse[cryIndex]);
+            else
+                sCryPlayer = SetPokemonCryTone(&gCryTable[cryIndex]);
+            break;
+        case 1:
+            if (sReverseCry)
+                sCryPlayer = SetPokemonCryTone(&gCryTable_Reverse[1 * 128 + cryIndex]);
+            else
+                sCryPlayer = SetPokemonCryTone(&gCryTable[1 * 128 + cryIndex]);
+            break;
+        case 2:
+            if (sReverseCry)
+                sCryPlayer = SetPokemonCryTone(&gCryTable_Reverse[2 * 128 + cryIndex]);
+            else
+                sCryPlayer = SetPokemonCryTone(&gCryTable[2 * 128 + cryIndex]);
+            break;
+        case 3:
+            if (sReverseCry)
+                sCryPlayer = SetPokemonCryTone(&gCryTable_Reverse[3 * 128 + cryIndex]);
+            else
+                sCryPlayer = SetPokemonCryTone(&gCryTable[3 * 128 + cryIndex]);
+            break;
+        }
+    }
+
+    if (sCryPlayer)
+    {
+        sIsCryPlaying = IsPokemonCryPlaying(sCryPlayer);
+
+        if (sIsCryPlaying != sWasCryPlaying)
+            SoundTest_TestDriverDrawScreen();
+
+        sWasCryPlaying = sIsCryPlaying;
+    }
+}
+
+static void SoundTest_TestDriverPrintNumber(s8 step)
+{
+    s32 paramLimits[] = {
+        // Minimum and maximum for each driver parameter, in menu order.
+        0, SND_DRV_VOICE_NUM_MAX,
+        0, 127,
+        -127, 127,
+        -128, 32639,
+        0, 65535,
+        0, 255,
+        0, 65535,
+        -64, 63,
+    };
+
+    u8 cursorPos = 0;
+
+    cursorPos = Menu_GetCursorPos();
+    sDriverParams[cursorPos] += step;
+
+    if (sDriverParams[cursorPos] > paramLimits[cursorPos * 2 + 1])
+        sDriverParams[cursorPos] = paramLimits[cursorPos * 2];
+
+    if (sDriverParams[cursorPos] < paramLimits[cursorPos * 2])
+        sDriverParams[cursorPos] = paramLimits[cursorPos * 2 + 1];
+}
+
+static void SoundTest_TestDriverDrawScreen(void)
+{
+    SoundTest_PrintNumberAt(sDriverParams[SND_DRV_VOICE] + 1, 80, 0, 5);
+    SoundTest_PrintNumberAt(sDriverParams[SND_DRV_VOLUME], 80, 16, 5);
+    SoundTest_PrintNumberAt(sDriverParams[SND_DRV_PANPOT], 80, 32, 5);
+    SoundTest_PrintNumberAt(sDriverParams[SND_DRV_PITCH], 80, 48, 5);
+    SoundTest_PrintNumberAt(sDriverParams[SND_DRV_LENGTH], 80, 64, 5);
+    SoundTest_PrintNumberAt(sDriverParams[SND_DRV_RELEASE], 80, 80, 5);
+    SoundTest_PrintNumberAt(sDriverParams[SND_DRV_PROGRESS], 80, 96, 5);
+    SoundTest_PrintNumberAt(sDriverParams[SND_DRV_CHORUS], 80, 112, 5);
+    SoundTest_PrintNumberAt(sDriverParams[SND_DRV_PRIORITY], 80, 128, 5);
+
+    SoundTest_PrintNumberAt(sIsCryPlaying, 200, 80, 1);
+    SoundTest_PrintNumberAt(sReverseCry, 200, 96, 1);
+    SoundTest_PrintNumberAt(sIsStereoEnabled, 200, 112, 1);
+}
+
+static void SoundTest_PrintNumberAt(s32 value, u16 left, u16 top, u8 digits)
+{
+    s32 divisors[] = { 1, 10, 100, 1000, 10000, 100000 };
+
+    u8 numberText[8];
+    s8 digitIndex, digit, started, negative;
+
+    for (digitIndex = 0; digitIndex <= digits; digitIndex++)
+        numberText[digitIndex] = SND_CHAR_SPACE;
+    numberText[digits + 1] = SND_CHAR_EOM;
+
+    negative = 0;
+    if (value < 0)
+    {
+        value *= -1;
+        negative = 1;
+    }
+
+    started = 0;
+    if (digits == 1)
+        started = 1;
+
+    for (digitIndex = digits - 1; digitIndex >= 0; digitIndex--)
+    {
+        digit = value / divisors[digitIndex];
+        if (digit || started || (digitIndex == 0))
+        {
+            if (negative && (started == 0))
+                numberText[digits - digitIndex - 1] = SND_CHAR_DASH;
+            numberText[digits - digitIndex] = digit + SND_CHAR_ZERO;
+            started = 1;
+        }
+        value %= divisors[digitIndex];
+    }
+
+    AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, numberText, left, top, 0xFF, NULL);
+    SoundTest_ShowWindow(WIN_DRIVER);
+}
+
+// Pan modes of the move sound effect test.
+#define PAN_SWEEP_RIGHT  127
+#define PAN_SWEEP_LEFT   (-128)
+#define PAN_FIXED_RIGHT  63
+#define PAN_FIXED_LEFT   (-64)
+#define LAST_PAN_SETTING (5 - 1)
+
+#define PAN_TEST_SOUND_INDEX    SND_DRV_VOICE
+#define PAN_TEST_PAN_OPTION     SND_DRV_PANPOT
+#define PAN_TEST_CURRENT_PAN    SND_DRV_CHORUS
+#define PAN_TEST_SWEEP_ENABLED  SND_DRV_PROGRESS
+#define PAN_TEST_SWEEP_DELAY    SND_DRV_RELEASE
+
+static const s8 sPanTable[] =
+{
+    PAN_FIXED_RIGHT,
+    0,
+    PAN_FIXED_LEFT,
+    PAN_SWEEP_RIGHT,
+    PAN_SWEEP_LEFT,
+};
+
+void Task_SoundTestInitPanning(u8 taskId)
+{
+    // "SE"
+    u8 seText[] = { 0xCD, 0xBF, 0xFF };
+    // "PAN"
+    u8 panText[] = { 0xCA, 0xBB, 0xC8, 0xFF };
+
+    AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, seText, PAN_TEST_COLUMN_WIDTH, PAN_TEST_ROW_HEIGHT, 0xFF, NULL);
+    AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, panText, PAN_TEST_COLUMN_WIDTH, PAN_TEST_ROW_HEIGHT * 2, 0xFF, NULL);
+
+    SetGpuReg(REG_OFFSET_WIN0H, WIN_RANGE(0, DISPLAY_WIDTH));
+    SetGpuReg(REG_OFFSET_WIN0V, WIN_RANGE(0, DISPLAY_HEIGHT));
+
+    sDriverParams[PAN_TEST_SOUND_INDEX] = SND_SE_FIRST + 1;
+    sDriverParams[PAN_TEST_PAN_OPTION] = 0;
+    sDriverParams[PAN_TEST_CURRENT_PAN] = 0;
+    sDriverParams[PAN_TEST_SWEEP_ENABLED] = 0;
+    sDriverParams[PAN_TEST_SWEEP_DELAY] = 0;
+
+    SoundTest_PlayMoveSeDrawScreen();
+    gTasks[taskId].func = Task_SoundTestUpdatePanning;
+}
+
+void Task_SoundTestUpdatePanning(u8 taskId)
+{
+    if (sDriverParams[PAN_TEST_SWEEP_ENABLED])
+    {
+        if (sDriverParams[PAN_TEST_SWEEP_DELAY])
+        {
+            sDriverParams[PAN_TEST_SWEEP_DELAY]--;
+        }
+        else
+        {
+            switch (sPanTable[sDriverParams[PAN_TEST_PAN_OPTION]])
+            {
+            case PAN_SWEEP_RIGHT:
+                sDriverParams[PAN_TEST_CURRENT_PAN] += 2;
+                if (sDriverParams[PAN_TEST_CURRENT_PAN] >= PAN_FIXED_RIGHT)
+                    break;
+                SE12PanpotControl(sDriverParams[PAN_TEST_CURRENT_PAN]);
+                break;
+            case PAN_SWEEP_LEFT:
+                sDriverParams[PAN_TEST_CURRENT_PAN] -= 2;
+                if (sDriverParams[PAN_TEST_CURRENT_PAN] <= PAN_FIXED_LEFT)
+                    break;
+                SE12PanpotControl(sDriverParams[PAN_TEST_CURRENT_PAN]);
+                break;
+            }
+        }
+    }
+
+    // Back to the sound check screen.
+    if (gMain.newKeys & B_BUTTON)
+    {
+        gTasks[taskId].tSubmenuState = 0;
+        gTasks[taskId].func = Task_SoundTestReturnToMenu;
+        return;
+    }
+
+    // Play the selected sound effect.
+    if (gMain.newKeys & A_BUTTON)
+    {
+        switch (sPanTable[sDriverParams[PAN_TEST_PAN_OPTION]])
+        {
+        case PAN_SWEEP_RIGHT:
+            PlaySE12WithPanning(sDriverParams[PAN_TEST_SOUND_INDEX], PAN_FIXED_LEFT);
+            sDriverParams[PAN_TEST_CURRENT_PAN] = PAN_FIXED_LEFT;
+            sDriverParams[PAN_TEST_SWEEP_ENABLED] = 1;
+            sDriverParams[PAN_TEST_SWEEP_DELAY] = 30;
+            break;
+        case PAN_SWEEP_LEFT:
+            PlaySE12WithPanning(sDriverParams[PAN_TEST_SOUND_INDEX], PAN_FIXED_RIGHT);
+            sDriverParams[PAN_TEST_CURRENT_PAN] = PAN_FIXED_RIGHT;
+            sDriverParams[PAN_TEST_SWEEP_ENABLED] = 1;
+            sDriverParams[PAN_TEST_SWEEP_DELAY] = 30;
+            break;
+        default:
+            PlaySE12WithPanning(sDriverParams[PAN_TEST_SOUND_INDEX], sPanTable[sDriverParams[PAN_TEST_PAN_OPTION]]);
+            sDriverParams[PAN_TEST_SWEEP_ENABLED] = 0;
+            break;
+        }
+
+        SoundTest_PlayMoveSeDrawScreen();
+        return;
+    }
+
+    // Switch the pan mode to the right.
+    if (gMain.newKeys & L_BUTTON)
+    {
+        sDriverParams[PAN_TEST_PAN_OPTION]++;
+        if (sDriverParams[PAN_TEST_PAN_OPTION] > LAST_PAN_SETTING)
+            sDriverParams[PAN_TEST_PAN_OPTION] = 0;
+
+        SoundTest_PlayMoveSeDrawScreen();
+    }
+
+    // Switch the pan mode to the left.
+    if (gMain.newKeys & R_BUTTON)
+    {
+        sDriverParams[PAN_TEST_PAN_OPTION]--;
+        if (sDriverParams[PAN_TEST_PAN_OPTION] < 0)
+            sDriverParams[PAN_TEST_PAN_OPTION] = LAST_PAN_SETTING;
+
+        SoundTest_PlayMoveSeDrawScreen();
+    }
+
+    // Step through the sound effects.
+    if (gMain.newAndRepeatedKeys & DPAD_RIGHT)
+    {
+        sDriverParams[PAN_TEST_SOUND_INDEX]++;
+        if (sDriverParams[PAN_TEST_SOUND_INDEX] > SND_SE_LAST)
+            sDriverParams[PAN_TEST_SOUND_INDEX] = SND_SE_FIRST;
+
+        SoundTest_PlayMoveSeDrawScreen();
+        return;
+    }
+
+    if (gMain.newAndRepeatedKeys & DPAD_LEFT)
+    {
+        sDriverParams[PAN_TEST_SOUND_INDEX]--;
+        if (sDriverParams[PAN_TEST_SOUND_INDEX] < SND_SE_FIRST)
+            sDriverParams[PAN_TEST_SOUND_INDEX] = SND_SE_LAST;
+
+        SoundTest_PlayMoveSeDrawScreen();
+        return;
+    }
+}
+
+void Task_SoundTestReturnToMenu(u8 taskId)
+{
+    struct Task *menuTask = &gTasks[taskId];
+
+    switch (menuTask->tSubmenuState)
+    {
+    case 0:
+        SoundTest_RemoveWindow(WIN_DRIVER);
+        FreeAllWindowBuffers();
+
+        ResetBgsAndClearDma3BusyFlags(0);
+        InitBgsFromTemplates(0, (const struct BgTemplate *)sSoundTestBgTemplates,
+                             ARRAY_COUNT(sSoundTestBgTemplates));
+        menuTask->tSubmenuState++;
+        break;
+    case 1:
+        if (IsDma3ManagerBusyWithBgCopy() == TRUE)
+            return;
+
+        InitWindows(sSoundTestWindowTemplates);
+        menuTask->tSubmenuState++;
+        break;
+    case 2:
+        ShowBg(0);
+        SetGpuReg(REG_OFFSET_DISPCNT, DISPCNT_OBJ_1D_MAP | DISPCNT_BG0_ON
+                                      | DISPCNT_WIN0_ON | DISPCNT_WIN1_ON
+                                      | DISPCNT_OBJ_ON);
+
+        SetGpuReg(REG_OFFSET_WIN0H, WIN_RANGE(17, 223));
+        SetGpuReg(REG_OFFSET_WIN0V, WIN_RANGE(1, 31));
+
+        menuTask->func = Task_SoundTestInit;
+        break;
+    }
+}
+
+static void SoundTest_PlayMoveSeDrawScreen(void)
+{
+    // "  LR"
+    u8 sweepRightText[] = { 0x00, 0x00, 0xC6, 0xCC, 0xFF };
+    // "  RL"
+    u8 sweepLeftText[] = { 0x00, 0x00, 0xCC, 0xC6, 0xFF };
+
+    // Clear the pan value.
+    FillWindowPixelRect(WIN_DRIVER, 0x11, PAN_TEST_COLUMN_WIDTH * 10, PAN_TEST_ROW_HEIGHT * 2,
+                        40, PAN_TEST_ROW_HEIGHT);
+
+    SoundTest_PrintNumberAt(sDriverParams[PAN_TEST_SOUND_INDEX], PAN_TEST_COLUMN_WIDTH * 10, PAN_TEST_ROW_HEIGHT, 3);
+
+    switch (sPanTable[sDriverParams[PAN_TEST_PAN_OPTION]])
+    {
+    case PAN_SWEEP_RIGHT:
+        AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, sweepRightText,
+                                    PAN_TEST_COLUMN_WIDTH * 10, PAN_TEST_ROW_HEIGHT * 2, 0xFF, NULL);
+        SoundTest_ShowWindow(WIN_DRIVER);
+        break;
+    case PAN_SWEEP_LEFT:
+        AddTextPrinterParameterized(WIN_DRIVER, FONT_NORMAL_COPY_1, sweepLeftText,
+                                    PAN_TEST_COLUMN_WIDTH * 10, PAN_TEST_ROW_HEIGHT * 2, 0xFF, NULL);
+        SoundTest_ShowWindow(WIN_DRIVER);
+        break;
+    default:
+        SoundTest_PrintNumberAt(sPanTable[sDriverParams[PAN_TEST_PAN_OPTION]],
+                                PAN_TEST_COLUMN_WIDTH * 10, PAN_TEST_ROW_HEIGHT * 2, 3);
+        break;
+    }
+}
+
+static void SoundTest_InitGpu(void)
+{
+    DmaClearLarge16(3, (void *)VRAM, VRAM_SIZE, 0x1000);
+    DmaClear32(3, (void *)OAM, OAM_SIZE);
+    DmaClear16(3, (void *)PLTT, PLTT_SIZE);
+
+    SetGpuReg(REG_OFFSET_DISPCNT, 0);
+    SetGpuReg(REG_OFFSET_BG0CNT, 0);
+    SetGpuReg(REG_OFFSET_BG0HOFS, 0);
+    SetGpuReg(REG_OFFSET_BG0VOFS, 0);
+    SetGpuReg(REG_OFFSET_BG1CNT, 0);
+    SetGpuReg(REG_OFFSET_BG1HOFS, 0);
+    SetGpuReg(REG_OFFSET_BG1VOFS, 0);
+    SetGpuReg(REG_OFFSET_BG2CNT, 0);
+    SetGpuReg(REG_OFFSET_BG2HOFS, 0);
+    SetGpuReg(REG_OFFSET_BG2VOFS, 0);
+    SetGpuReg(REG_OFFSET_BG3CNT, 0);
+    SetGpuReg(REG_OFFSET_BG3HOFS, 0);
+    SetGpuReg(REG_OFFSET_BG3VOFS, 0);
+
+    // Windows.
+    SetGpuReg(REG_OFFSET_WIN0H, 0);
+    SetGpuReg(REG_OFFSET_WIN0V, 0);
+    SetGpuReg(REG_OFFSET_WIN1H, 0);
+    SetGpuReg(REG_OFFSET_WIN1V, 0);
+    SetGpuReg(REG_OFFSET_WININ, 0);
+    SetGpuReg(REG_OFFSET_WINOUT, 0);
+    SetGpuReg(REG_OFFSET_BLDCNT, 0);
+    SetGpuReg(REG_OFFSET_BLDALPHA, 0);
+    SetGpuReg(REG_OFFSET_BLDY, 0);
+}
+
+static void SoundTest_InitUtility(void)
+{
+    ScanlineEffect_Stop();
+    ResetTasks();
+    ResetSpriteData();
+    ResetAllPicSprites();
+    ResetPaletteFade();
+    FreeAllSpritePalettes();
+}
+
+static void SoundTest_InitRegisters(void)
+{
+    SetGpuReg(REG_OFFSET_DISPCNT, DISPCNT_OBJ_1D_MAP | DISPCNT_BG0_ON
+                                  | DISPCNT_WIN0_ON | DISPCNT_WIN1_ON
+                                  | DISPCNT_OBJ_ON);
+}
+
+static void SoundTest_InitScroll(void)
+{
+    ChangeBgX(0, 0, BG_COORD_SET);
+    ChangeBgY(0, 0, BG_COORD_SET);
+    ChangeBgX(1, 0, BG_COORD_SET);
+    ChangeBgY(1, 0, BG_COORD_SET);
+    ChangeBgX(2, 0, BG_COORD_SET);
+    ChangeBgY(2, 0, BG_COORD_SET);
+    ChangeBgX(3, 0, BG_COORD_SET);
+    ChangeBgY(3, 0, BG_COORD_SET);
+}
+
+static void SoundTest_ShowWindow(u8 windowId)
+{
+    PutWindowTilemap(windowId);
+    CopyWindowToVram(windowId, COPYWIN_FULL);
+}
+
+static void SoundTest_RemoveWindow(u8 windowId)
+{
+    FillWindowPixelBuffer(windowId, 0);
+    ClearWindowTilemap(windowId);
+    CopyWindowToVram(windowId, COPYWIN_GFX);
+    RemoveWindow(windowId);
+}
+
+// Song names of the sound test, in the order the retail build stores them.
+static const u8 sSongNameStop[] = { 0xCD, 0xCE, 0xC9, 0xCA, 0xFF };
+static const u8 sSongName001[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xBE, 0xCF, 0xC7, 0xC7, 0xD3, 0xFF };
+static const u8 sSongName002[] = { 0xCD, 0xBF, 0xAE, 0xC5, 0xBB, 0xC3, 0xC0, 0xCF, 0xC5, 0xCF, 0xFF };
+static const u8 sSongName003[] = { 0xCD, 0xBF, 0xAE, 0xCA, 0xBD, 0xAE, 0xC6, 0xC9, 0xC1, 0xC3, 0xC8, 0xFF };
+static const u8 sSongName004[] = { 0xCD, 0xBF, 0xAE, 0xCA, 0xBD, 0xAE, 0xC9, 0xC0, 0xC0, 0xFF };
+static const u8 sSongName005[] = { 0xCD, 0xBF, 0xAE, 0xCA, 0xBD, 0xAE, 0xC9, 0xC8, 0xFF };
+static const u8 sSongName006[] = { 0xCD, 0xBF, 0xAE, 0xCD, 0xBF, 0xC6, 0xBF, 0xBD, 0xCE, 0xFF };
+static const u8 sSongName007[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xC3, 0xC8, 0xAE, 0xC9, 0xCA, 0xBF, 0xC8, 0xFF };
+static const u8 sSongName008[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xBB, 0xC6, 0xC6, 0xAE, 0xC2, 0xC3, 0xCE, 0xFF };
+static const u8 sSongName009[] = { 0xCD, 0xBF, 0xAE, 0xBE, 0xC9, 0xC9, 0xCC, 0xFF };
+static const u8 sSongName010[] = { 0xCD, 0xBF, 0xAE, 0xC5, 0xBB, 0xC3, 0xBE, 0xBB, 0xC8, 0xFF };
+static const u8 sSongName011[] = { 0xCD, 0xBF, 0xAE, 0xBE, 0xBB, 0xC8, 0xCD, 0xBB, 0xFF };
+static const u8 sSongName012[] = { 0xCD, 0xBF, 0xAE, 0xC4, 0xC3, 0xCE, 0xBF, 0xC8, 0xCD, 0xD3, 0xBB, 0xFF };
+static const u8 sSongName013[] = { 0xCD, 0xBF, 0xAE, 0xC5, 0xC9, 0xCF, 0xC5, 0xBB, 0xAE, 0xC6, 0xFF };
+static const u8 sSongName014[] = { 0xCD, 0xBF, 0xAE, 0xC5, 0xC9, 0xCF, 0xC5, 0xBB, 0xAE, 0xC7, 0xFF };
+static const u8 sSongName015[] = { 0xCD, 0xBF, 0xAE, 0xC5, 0xC9, 0xCF, 0xC5, 0xBB, 0xAE, 0xC2, 0xFF };
+static const u8 sSongName016[] = { 0xCD, 0xBF, 0xAE, 0xBC, 0xC9, 0xD1, 0xBB, 0xA3, 0xFF };
+static const u8 sSongName017[] = { 0xCD, 0xBF, 0xAE, 0xCA, 0xC9, 0xC5, 0xBF, 0xAE, 0xBE, 0xBF, 0xBB, 0xBE, 0xFF };
+static const u8 sSongName018[] = { 0xCD, 0xBF, 0xAE, 0xC8, 0xC3, 0xC1, 0xBF, 0xCC, 0xCF, 0xFF };
+static const u8 sSongName019[] = { 0xCD, 0xBF, 0xAE, 0xC4, 0xC3, 0xBE, 0xC9, 0xAE, 0xBE, 0xC9, 0xBB, 0xFF };
+static const u8 sSongName020[] = { 0xCD, 0xBF, 0xAE, 0xC8, 0xBB, 0xC7, 0xC3, 0xC8, 0xC9, 0xCC, 0xC3, 0xFF };
+static const u8 sSongName021[] = { 0xCD, 0xBF, 0xAE, 0xBC, 0xBB, 0xC8, 0xFF };
+static const u8 sSongName022[] = { 0xCD, 0xBF, 0xAE, 0xCA, 0xC3, 0xC8, 0xFF };
+static const u8 sSongName023[] = { 0xCD, 0xBF, 0xAE, 0xBC, 0xC9, 0xC9, 0xFF };
+static const u8 sSongName024[] = { 0xCD, 0xBF, 0xAE, 0xBC, 0xC9, 0xD1, 0xBB, 0xFF };
+static const u8 sSongName025[] = { 0xCD, 0xBF, 0xAE, 0xC4, 0xD3, 0xCF, 0xC8, 0xC3, 0xFF };
+static const u8 sSongName026[] = { 0xCD, 0xBF, 0xAE, 0xCD, 0xBF, 0xC3, 0xC5, 0xBB, 0xC3, 0xFF };
+static const u8 sSongName027[] = { 0xCD, 0xBF, 0xAE, 0xC2, 0xBB, 0xD4, 0xCF, 0xCC, 0xBF, 0xFF };
+static const u8 sSongName028[] = { 0xCD, 0xBF, 0xAE, 0xBF, 0xD2, 0xCA, 0xFF };
+static const u8 sSongName029[] = { 0xCD, 0xBF, 0xAE, 0xC4, 0xC3, 0xCE, 0xBF, 0xAE, 0xCA, 0xD3, 0xC9, 0xC5, 0xC9, 0xFF };
+static const u8 sSongName030[] = { 0xCD, 0xBF, 0xAE, 0xC7, 0xCF, 0xAE, 0xCA, 0xBB, 0xBD, 0xC2, 0xC3, 0xFF };
+static const u8 sSongName031[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xC5, 0xAE, 0xC5, 0xBB, 0xCD, 0xD3, 0xBB, 0xFF };
+static const u8 sSongName032[] = { 0xCD, 0xBF, 0xAE, 0xC0, 0xCF, 0xAE, 0xD4, 0xBB, 0xC5, 0xCF, 0xFF };
+static const u8 sSongName033[] = { 0xCD, 0xBF, 0xAE, 0xC0, 0xCF, 0xAE, 0xD4, 0xBB, 0xC5, 0xCF, 0xA3, 0xFF };
+static const u8 sSongName034[] = { 0xCD, 0xBF, 0xAE, 0xC0, 0xCF, 0xAE, 0xD4, 0xCF, 0xD4, 0xCF, 0xD4, 0xCF, 0xFF };
+static const u8 sSongName035[] = { 0xCD, 0xBF, 0xAE, 0xCC, 0xCF, 0xAE, 0xC1, 0xBB, 0xCD, 0xC2, 0xC3, 0xC8, 0xFF };
+static const u8 sSongName036[] = { 0xCD, 0xBF, 0xAE, 0xCC, 0xCF, 0xAE, 0xC1, 0xBB, 0xCD, 0xD3, 0xBB, 0xC8, 0xFF };
+static const u8 sSongName037[] = { 0xCD, 0xBF, 0xAE, 0xCC, 0xCF, 0xAE, 0xBC, 0xBB, 0xCC, 0xC3, 0xFF };
+static const u8 sSongName038[] = { 0xCD, 0xBF, 0xAE, 0xCC, 0xCF, 0xAE, 0xC2, 0xD3, 0xCF, 0xCF, 0xFF };
+static const u8 sSongName039[] = { 0xCD, 0xBF, 0xAE, 0xC5, 0xC3, 0xAE, 0xC1, 0xBB, 0xCD, 0xD3, 0xBB, 0xC8, 0xFF };
+static const u8 sSongName040[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xC5, 0xAE, 0xD1, 0xBB, 0xCC, 0xCA, 0xC3, 0xC8, 0xFF };
+static const u8 sSongName041[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xC5, 0xAE, 0xD1, 0xBB, 0xCC, 0xCA, 0xC9, 0xCF, 0xCE, 0xFF };
+static const u8 sSongName042[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xCF, 0xAE, 0xCD, 0xBB, 0xBB, 0xFF };
+static const u8 sSongName043[] = { 0xCD, 0xBF, 0xAE, 0xC2, 0xC3, 0xAE, 0xCE, 0xCF, 0xCC, 0xCF, 0xC8, 0xFF };
+static const u8 sSongName044[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xCC, 0xBB, 0xBD, 0xC5, 0xAE, 0xC7, 0xC9, 0xD0, 0xBF, 0xFF };
+static const u8 sSongName045[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xCC, 0xBB, 0xBD, 0xC5, 0xAE, 0xCD, 0xCE, 0xC9, 0xCA, 0xFF };
+static const u8 sSongName046[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xCC, 0xBB, 0xBD, 0xC5, 0xAE, 0xC2, 0xBB, 0xC3, 0xC5, 0xC3, 0xFF };
+static const u8 sSongName047[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xCC, 0xBB, 0xBD, 0xC5, 0xAE, 0xBE, 0xC9, 0xC9, 0xCC, 0xFF };
+static const u8 sSongName048[] = { 0xCD, 0xBF, 0xAE, 0xC7, 0xC9, 0xCE, 0xBF, 0xCC, 0xFF };
+static const u8 sSongName049[] = { 0xCD, 0xBF, 0xAE, 0xCD, 0xBB, 0xD0, 0xBF, 0xFF };
+static const u8 sSongName050[] = { 0xCD, 0xBF, 0xAE, 0xC5, 0xC9, 0xC8, 0xFF };
+static const u8 sSongName051[] = { 0xCD, 0xBF, 0xAE, 0xC5, 0xC9, 0xC8, 0xA3, 0xFF };
+static const u8 sSongName052[] = { 0xCD, 0xBF, 0xAE, 0xC5, 0xC9, 0xC8, 0xA4, 0xFF };
+static const u8 sSongName053[] = { 0xCD, 0xBF, 0xAE, 0xC5, 0xC9, 0xC8, 0xA5, 0xFF };
+static const u8 sSongName054[] = { 0xCD, 0xBF, 0xAE, 0xCD, 0xCF, 0xC3, 0xC5, 0xC9, 0xC7, 0xCF, 0xFF };
+static const u8 sSongName055[] = { 0xCD, 0xBF, 0xAE, 0xC8, 0xBB, 0xC1, 0xBF, 0xCC, 0xCF, 0xFF };
+static const u8 sSongName056[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xC9, 0xD3, 0xAE, 0xBD, 0xFF };
+static const u8 sSongName057[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xC9, 0xD3, 0xAE, 0xBE, 0xFF };
+static const u8 sSongName058[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xC9, 0xD3, 0xAE, 0xBF, 0xFF };
+static const u8 sSongName059[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xC9, 0xD3, 0xAE, 0xC0, 0xFF };
+static const u8 sSongName060[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xC9, 0xD3, 0xAE, 0xC1, 0xFF };
+static const u8 sSongName061[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xC9, 0xD3, 0xAE, 0xBB, 0xFF };
+static const u8 sSongName062[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xC9, 0xD3, 0xAE, 0xBC, 0xFF };
+static const u8 sSongName063[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xC9, 0xD3, 0xAE, 0xBD, 0xA2, 0xFF };
+static const u8 sSongName064[] = { 0xCD, 0xBF, 0xAE, 0xC7, 0xC3, 0xD4, 0xCF, 0xFF };
+static const u8 sSongName065[] = { 0xCD, 0xBF, 0xAE, 0xC2, 0xBB, 0xCD, 0xC2, 0xC3, 0xFF };
+static const u8 sSongName066[] = { 0xCD, 0xBF, 0xAE, 0xBE, 0xBB, 0xCF, 0xC1, 0xC3, 0xFF };
+static const u8 sSongName067[] = { 0xCD, 0xBF, 0xAE, 0xCA, 0xC3, 0xC8, 0xCA, 0xC9, 0xC8, 0xFF };
+static const u8 sSongName068[] = { 0xCD, 0xBF, 0xAE, 0xC0, 0xCF, 0xCF, 0xCD, 0xBF, 0xC8, 0xA2, 0xFF };
+static const u8 sSongName069[] = { 0xCD, 0xBF, 0xAE, 0xC0, 0xCF, 0xCF, 0xCD, 0xBF, 0xC8, 0xA3, 0xFF };
+static const u8 sSongName070[] = { 0xCD, 0xBF, 0xAE, 0xC0, 0xCF, 0xCF, 0xCD, 0xBF, 0xC8, 0xA4, 0xFF };
+static const u8 sSongName071[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xC9, 0xD3, 0xAE, 0xC5, 0xBB, 0xBC, 0xBF, 0xFF };
+static const u8 sSongName072[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xC9, 0xD3, 0xAE, 0xBE, 0xBB, 0xC8, 0xC1, 0xC9, 0xFF };
+static const u8 sSongName073[] = { 0xCD, 0xBF, 0xAE, 0xBE, 0xC9, 0xC5, 0xCF, 0xFF };
+static const u8 sSongName074[] = { 0xCD, 0xBF, 0xAE, 0xBF, 0xCD, 0xCF, 0xC5, 0xBB, 0xFF };
+static const u8 sSongName075[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xAE, 0xBB, 0xC7, 0xBF, 0xFF };
+static const u8 sSongName076[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xAE, 0xBB, 0xC7, 0xBF, 0xAE, 0xBF, 0xFF };
+static const u8 sSongName077[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xAE, 0xC9, 0xC9, 0xBB, 0xC7, 0xBF, 0xFF };
+static const u8 sSongName078[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xAE, 0xC9, 0xC9, 0xBB, 0xC7, 0xBF, 0xAE, 0xBF, 0xFF };
+static const u8 sSongName079[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xAE, 0xC5, 0xC9, 0xBB, 0xC7, 0xBF, 0xFF };
+static const u8 sSongName080[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xAE, 0xC5, 0xC9, 0xBB, 0xC7, 0xBF, 0xAE, 0xBF, 0xFF };
+static const u8 sSongName081[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xAE, 0xC5, 0xBB, 0xC7, 0xC3, 0xFF };
+static const u8 sSongName082[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xAE, 0xC5, 0xBB, 0xC7, 0xC3, 0xA3, 0xFF };
+static const u8 sSongName083[] = { 0xCD, 0xBF, 0xAE, 0xBF, 0xC6, 0xBF, 0xBC, 0xBF, 0xCE, 0xBB, 0xFF };
+static const u8 sSongName084[] = { 0xCD, 0xBF, 0xAE, 0xC2, 0xC3, 0xC8, 0xCD, 0xC3, 0xFF };
+static const u8 sSongName085[] = { 0xCD, 0xBF, 0xAE, 0xBF, 0xD2, 0xCA, 0xC7, 0xBB, 0xD2, 0xFF };
+static const u8 sSongName086[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xBB, 0xC7, 0xBB, 0xC5, 0xC9, 0xCC, 0xC9, 0xFF };
+static const u8 sSongName087[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xBB, 0xC7, 0xBB, 0xC5, 0xC9, 0xCC, 0xC9, 0xAE, 0xBF, 0xFF };
+static const u8 sSongName088[] = { 0xCD, 0xBF, 0xAE, 0xBC, 0xBB, 0xCD, 0xBB, 0xBC, 0xBB, 0xCD, 0xBB, 0xFF };
+static const u8 sSongName089[] = { 0xCD, 0xBF, 0xAE, 0xCC, 0xBF, 0xC1, 0xC3, 0xFF };
+static const u8 sSongName090[] = { 0xCD, 0xBF, 0xAE, 0xBD, 0xAE, 0xC1, 0xBB, 0xC4, 0xC3, 0xFF };
+static const u8 sSongName091[] = { 0xCD, 0xBF, 0xAE, 0xBD, 0xAE, 0xC7, 0xBB, 0xC5, 0xCF, 0xAE, 0xCF, 0xFF };
+static const u8 sSongName092[] = { 0xCD, 0xBF, 0xAE, 0xBD, 0xAE, 0xC7, 0xBB, 0xC5, 0xCF, 0xAE, 0xBE, 0xFF };
+static const u8 sSongName093[] = { 0xCD, 0xBF, 0xAE, 0xBD, 0xAE, 0xCA, 0xBB, 0xCD, 0xC3, 0xFF };
+static const u8 sSongName094[] = { 0xCD, 0xBF, 0xAE, 0xBD, 0xAE, 0xCD, 0xD3, 0xCF, 0xFF };
+static const u8 sSongName095[] = { 0xCD, 0xBF, 0xAE, 0xBD, 0xAE, 0xCA, 0xC3, 0xC5, 0xC9, 0xC8, 0xFF };
+static const u8 sSongName096[] = { 0xCD, 0xBF, 0xAE, 0xCC, 0xBF, 0xBB, 0xCA, 0xC9, 0xC5, 0xBF, 0xFF };
+static const u8 sSongName097[] = { 0xCD, 0xBF, 0xAE, 0xC9, 0xCA, 0xAE, 0xBC, 0xBB, 0xCD, 0xD3, 0xCF, 0xFF };
+static const u8 sSongName098[] = { 0xCD, 0xBF, 0xAE, 0xBC, 0xCE, 0xAE, 0xCD, 0xCE, 0xBB, 0xCC, 0xCE, 0xFF };
+static const u8 sSongName099[] = { 0xCD, 0xBF, 0xAE, 0xBE, 0xBF, 0xC8, 0xBE, 0xC9, 0xCF, 0xFF };
+static const u8 sSongName100[] = { 0xCD, 0xBF, 0xAE, 0xC4, 0xC3, 0xC2, 0xBB, 0xC8, 0xC5, 0xC3, 0xFF };
+static const u8 sSongName101[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xBB, 0xC7, 0xBB, 0xFF };
+static const u8 sSongName102[] = { 0xCD, 0xBF, 0xAE, 0xD4, 0xAE, 0xCD, 0xBD, 0xCC, 0xC9, 0xC6, 0xC6, 0xFF };
+static const u8 sSongName103[] = { 0xCD, 0xBF, 0xAE, 0xD4, 0xAE, 0xCA, 0xBB, 0xC1, 0xBF, 0xFF };
+static const u8 sSongName104[] = { 0xCD, 0xBF, 0xAE, 0xCA, 0xC8, 0xAE, 0xC9, 0xC8, 0xFF };
+static const u8 sSongName105[] = { 0xCD, 0xBF, 0xAE, 0xCA, 0xC8, 0xAE, 0xC9, 0xC0, 0xC0, 0xFF };
+static const u8 sSongName106[] = { 0xCD, 0xBF, 0xAE, 0xD4, 0xAE, 0xCD, 0xBF, 0xBB, 0xCC, 0xBD, 0xC2, 0xFF };
+static const u8 sSongName107[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xBB, 0xC7, 0xBB, 0xC1, 0xC9, 0xFF };
+static const u8 sSongName108[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xBC, 0xAE, 0xCD, 0xCE, 0xBB, 0xCC, 0xCE, 0xFF };
+static const u8 sSongName109[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xBC, 0xAE, 0xC5, 0xC9, 0xC8, 0xFF };
+static const u8 sSongName110[] = { 0xCD, 0xBF, 0xAE, 0xCE, 0xBC, 0xAE, 0xC5, 0xBB, 0xCC, 0xBB, 0xFF };
+static const u8 sSongName111[] = { 0xCD, 0xBF, 0xAE, 0xBC, 0xC3, 0xBE, 0xC9, 0xCC, 0xC9, 0xFF };
+static const u8 sSongName112[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA9, 0xA6, 0xFF };
+static const u8 sSongName113[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA9, 0xA6, 0xBC, 0xFF };
+static const u8 sSongName114[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA4, 0xA2, 0xFF };
+static const u8 sSongName115[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA8, 0xA2, 0xFF };
+static const u8 sSongName116[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA4, 0xA4, 0xFF };
+static const u8 sSongName117[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA4, 0xA4, 0xBC, 0xFF };
+static const u8 sSongName118[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA5, 0xA6, 0xFF };
+static const u8 sSongName119[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA5, 0xA6, 0xBC, 0xFF };
+static const u8 sSongName120[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA5, 0xA6, 0xBD, 0xFF };
+static const u8 sSongName121[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA5, 0xA1, 0xFF };
+static const u8 sSongName122[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA2, 0xA6, 0xFF };
+static const u8 sSongName123[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA9, 0xA2, 0xFF };
+static const u8 sSongName124[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA9, 0xA2, 0xBC, 0xFF };
+static const u8 sSongName125[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA9, 0xA9, 0xFF };
+static const u8 sSongName126[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA2, 0xA7, 0xFF };
+static const u8 sSongName127[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA2, 0xA7, 0xBC, 0xFF };
+static const u8 sSongName128[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA1, 0xA4, 0xFF };
+static const u8 sSongName129[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA1, 0xA5, 0xFF };
+static const u8 sSongName130[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA2, 0xA4, 0xFF };
+static const u8 sSongName131[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xAA, 0xA7, 0xFF };
+static const u8 sSongName132[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA9, 0xA7, 0xFF };
+static const u8 sSongName133[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA1, 0xA5, 0xFF };
+static const u8 sSongName134[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA3, 0xA6, 0xFF };
+static const u8 sSongName135[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA3, 0xA6, 0xBC, 0xFF };
+static const u8 sSongName136[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA6, 0xA3, 0xFF };
+static const u8 sSongName137[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA3, 0xA7, 0xFF };
+static const u8 sSongName138[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA8, 0xA3, 0xFF };
+static const u8 sSongName139[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA8, 0xA3, 0xBC, 0xFF };
+static const u8 sSongName140[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA6, 0xA4, 0xFF };
+static const u8 sSongName141[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA1, 0xA8, 0xFF };
+static const u8 sSongName142[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xAA, 0xA3, 0xFF };
+static const u8 sSongName143[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA3, 0xA2, 0xFF };
+static const u8 sSongName144[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA3, 0xA2, 0xBC, 0xFF };
+static const u8 sSongName145[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA6, 0xA3, 0xFF };
+static const u8 sSongName146[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA4, 0xA7, 0xFF };
+static const u8 sSongName147[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA6, 0xAA, 0xFF };
+static const u8 sSongName148[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA6, 0xAA, 0xBC, 0xFF };
+static const u8 sSongName149[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA2, 0xA1, 0xFF };
+static const u8 sSongName150[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA2, 0xA2, 0xFF };
+static const u8 sSongName151[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA2, 0xA8, 0xFF };
+static const u8 sSongName152[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA2, 0xAA, 0xFF };
+static const u8 sSongName153[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA3, 0xA9, 0xFF };
+static const u8 sSongName154[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA2, 0xA4, 0xBC, 0xFF };
+static const u8 sSongName155[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA5, 0xA5, 0xFF };
+static const u8 sSongName156[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA3, 0xAA, 0xFF };
+static const u8 sSongName157[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA6, 0xA8, 0xFF };
+static const u8 sSongName158[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA6, 0xA7, 0xFF };
+static const u8 sSongName159[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA6, 0xA1, 0xFF };
+static const u8 sSongName160[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA4, 0xA1, 0xFF };
+static const u8 sSongName161[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA4, 0xAA, 0xFF };
+static const u8 sSongName162[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA6, 0xA5, 0xFF };
+static const u8 sSongName163[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA8, 0xA8, 0xFF };
+static const u8 sSongName164[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA3, 0xA1, 0xFF };
+static const u8 sSongName165[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA9, 0xA3, 0xFF };
+static const u8 sSongName166[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA5, 0xA8, 0xFF };
+static const u8 sSongName167[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xAA, 0xA6, 0xFF };
+static const u8 sSongName168[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA1, 0xA7, 0xFF };
+static const u8 sSongName169[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xAA, 0xA2, 0xFF };
+static const u8 sSongName170[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA5, 0xA7, 0xFF };
+static const u8 sSongName171[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA3, 0xA1, 0xFF };
+static const u8 sSongName172[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA6, 0xA4, 0xFF };
+static const u8 sSongName173[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA8, 0xA2, 0xBC, 0xFF };
+static const u8 sSongName174[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA8, 0xA2, 0xFF };
+static const u8 sSongName175[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA1, 0xA4, 0xFF };
+static const u8 sSongName176[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA7, 0xA3, 0xFF };
+static const u8 sSongName177[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA7, 0xA3, 0xBC, 0xFF };
+static const u8 sSongName178[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA5, 0xA9, 0xFF };
+static const u8 sSongName179[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA9, 0xA8, 0xFF };
+static const u8 sSongName180[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA2, 0xA9, 0xFF };
+static const u8 sSongName181[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA6, 0xA6, 0xFF };
+static const u8 sSongName182[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA3, 0xA3, 0xFF };
+static const u8 sSongName183[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA7, 0xA1, 0xFF };
+static const u8 sSongName184[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA9, 0xA6, 0xFF };
+static const u8 sSongName185[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA2, 0xA5, 0xFF };
+static const u8 sSongName186[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA5, 0xA4, 0xFF };
+static const u8 sSongName187[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA1, 0xA8, 0xFF };
+static const u8 sSongName188[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA1, 0xA8, 0xBC, 0xFF };
+static const u8 sSongName189[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA2, 0xA6, 0xFF };
+static const u8 sSongName190[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA1, 0xAA, 0xFF };
+static const u8 sSongName191[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA8, 0xA4, 0xFF };
+static const u8 sSongName192[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA9, 0xA1, 0xFF };
+static const u8 sSongName193[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA1, 0xA3, 0xFF };
+static const u8 sSongName194[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA7, 0xA1, 0xBC, 0xFF };
+static const u8 sSongName195[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA8, 0xA7, 0xFF };
+static const u8 sSongName196[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA9, 0xA1, 0xFF };
+static const u8 sSongName197[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA1, 0xA1, 0xFF };
+static const u8 sSongName198[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA1, 0xA8, 0xFF };
+static const u8 sSongName199[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA7, 0xA7, 0xFF };
+static const u8 sSongName200[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA3, 0xAA, 0xFF };
+static const u8 sSongName201[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA2, 0xA6, 0xFF };
+static const u8 sSongName202[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA2, 0xA3, 0xFF };
+static const u8 sSongName203[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xAA, 0xA8, 0xFF };
+static const u8 sSongName204[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xAA, 0xAA, 0xFF };
+static const u8 sSongName205[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA4, 0xA7, 0xFF };
+static const u8 sSongName206[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA1, 0xA5, 0xFF };
+static const u8 sSongName207[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA7, 0xA9, 0xFF };
+static const u8 sSongName208[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA8, 0xA1, 0xFF };
+static const u8 sSongName209[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA7, 0xA4, 0xFF };
+static const u8 sSongName210[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA3, 0xA8, 0xFF };
+static const u8 sSongName211[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA8, 0xAA, 0xFF };
+static const u8 sSongName212[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA6, 0xA2, 0xFF };
+static const u8 sSongName213[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA1, 0xA2, 0xFF };
+static const u8 sSongName214[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA7, 0xA2, 0xFF };
+static const u8 sSongName215[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA7, 0xA2, 0xBC, 0xFF };
+static const u8 sSongName216[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA3, 0xA8, 0xFF };
+static const u8 sSongName217[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA3, 0xA8, 0xBC, 0xFF };
+static const u8 sSongName218[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA3, 0xA7, 0xFF };
+static const u8 sSongName219[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA1, 0xA9, 0xFF };
+static const u8 sSongName220[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA2, 0xA4, 0xFF };
+static const u8 sSongName221[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA2, 0xA4, 0xBC, 0xFF };
+static const u8 sSongName222[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA4, 0xA5, 0xFF };
+static const u8 sSongName223[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA7, 0xA1, 0xFF };
+static const u8 sSongName224[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA4, 0xA3, 0xA9, 0xFF };
+static const u8 sSongName225[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA4, 0xA3, 0xA1, 0xFF };
+static const u8 sSongName226[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA6, 0xA6, 0xFF };
+static const u8 sSongName227[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xAA, 0xA2, 0xFF };
+static const u8 sSongName228[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA9, 0xAA, 0xFF };
+static const u8 sSongName229[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA4, 0xAA, 0xFF };
+static const u8 sSongName230[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA4, 0xA1, 0xFF };
+static const u8 sSongName231[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA9, 0xA2, 0xFF };
+static const u8 sSongName232[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA4, 0xA3, 0xA8, 0xFF };
+static const u8 sSongName233[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA9, 0xA8, 0xFF };
+static const u8 sSongName234[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA6, 0xA8, 0xFF };
+static const u8 sSongName235[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA6, 0xA4, 0xFF };
+static const u8 sSongName236[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA6, 0xA9, 0xFF };
+static const u8 sSongName237[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA4, 0xA3, 0xA3, 0xFF };
+static const u8 sSongName238[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xAA, 0xA9, 0xFF };
+static const u8 sSongName239[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA3, 0xA9, 0xA8, 0xBC, 0xFF };
+static const u8 sSongName240[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA2, 0xA2, 0xA5, 0xFF };
+static const u8 sSongName241[] = { 0xCD, 0xBF, 0xAE, 0xD1, 0xA1, 0xA7, 0xA4, 0xBC, 0xFF };
+static const u8 sSongName242[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xD1, 0xAE, 0xBE, 0xC9, 0xC9, 0xCC, 0xFF };
+static const u8 sSongName243[] = { 0xCD, 0xBF, 0xAE, 0xBD, 0xBB, 0xCC, 0xBE, 0xA2, 0xFF };
+static const u8 sSongName244[] = { 0xCD, 0xBF, 0xAE, 0xBD, 0xBB, 0xCC, 0xBE, 0xA3, 0xFF };
+static const u8 sSongName245[] = { 0xCD, 0xBF, 0xAE, 0xBD, 0xBB, 0xCC, 0xBE, 0xA4, 0xFF };
+static const u8 sSongName246[] = { 0xCD, 0xBF, 0xAE, 0xBC, 0xBB, 0xC1, 0xA2, 0xFF };
+static const u8 sSongName247[] = { 0xCD, 0xBF, 0xAE, 0xBC, 0xBB, 0xC1, 0xA3, 0xFF };
+static const u8 sSongName248[] = { 0xCD, 0xBF, 0xAE, 0xC1, 0xBF, 0xCE, 0xCE, 0xC3, 0xC8, 0xC1, 0xFF };
+static const u8 sSongName249[] = { 0xCD, 0xBF, 0xAE, 0xCD, 0xC2, 0xC9, 0xCA, 0xFF };
+static const u8 sSongName250[] = { 0xCD, 0xBF, 0xAE, 0xC5, 0xC3, 0xCE, 0xBF, 0xC5, 0xC3, 0xFF };
+static const u8 sSongName251[] = { 0xCD, 0xBF, 0xAE, 0xC2, 0xBF, 0xC6, 0xCA, 0xAE, 0xC9, 0xCA, 0xFF };
+static const u8 sSongName252[] = { 0xCD, 0xBF, 0xAE, 0xC2, 0xBF, 0xC6, 0xCA, 0xAE, 0xBD, 0xC6, 0xFF };
+static const u8 sSongName253[] = { 0xCD, 0xBF, 0xAE, 0xC2, 0xBF, 0xC6, 0xCA, 0xAE, 0xC8, 0xC1, 0xFF };
+static const u8 sSongName254[] = { 0xCD, 0xBF, 0xAE, 0xBE, 0xBF, 0xC9, 0xC7, 0xC9, 0xD0, 0xFF };
+static const u8 sSongName255[] = { 0xCD, 0xBF, 0xAE, 0xBF, 0xD2, 0xBD, 0xBF, 0xC6, 0xC6, 0xBF, 0xC8, 0xCE, 0xFF };
+static const u8 sSongName256[] = { 0xCD, 0xBF, 0xAE, 0xC8, 0xBB, 0xD1, 0xBB, 0xC7, 0xC3, 0xCD, 0xCD, 0xFF };
+static const u8 sSongName257[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC7, 0xBF, 0xAE, 0xBB, 0xCD, 0xBB, 0xFF };
+static const u8 sSongName258[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC0, 0xBB, 0xC8, 0xC0, 0xBB, 0xA2, 0xFF };
+static const u8 sSongName259[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC0, 0xBB, 0xC8, 0xC0, 0xBB, 0xA5, 0xFF };
+static const u8 sSongName260[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC0, 0xBB, 0xC8, 0xC0, 0xBB, 0xA6, 0xFF };
+static const u8 sSongName261[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC7, 0xBF, 0xAE, 0xBC, 0xBB, 0xBD, 0xC2, 0xC3, 0xFF };
+static const u8 sSongName262[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC7, 0xBF, 0xAE, 0xD1, 0xBB, 0xD4, 0xBB, 0xFF };
+static const u8 sSongName263[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC7, 0xBF, 0xAE, 0xC5, 0xC3, 0xC8, 0xC9, 0xC7, 0xC3, 0xFF };
+static const u8 sSongName264[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC7, 0xBF, 0xAE, 0xCD, 0xC2, 0xC3, 0xC8, 0xC5, 0xBB, 0xFF };
+static const u8 sSongName265[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCD, 0xC2, 0xC3, 0xC8, 0xC5, 0xBB, 0xFF };
+static const u8 sSongName266[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xBC, 0xBB, 0xCE, 0xCE, 0xC6, 0xBF, 0xA4, 0xA3, 0xFF };
+static const u8 sSongName267[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xBC, 0xBB, 0xCE, 0xCE, 0xC6, 0xBF, 0xA3, 0xA1, 0xFF };
+static const u8 sSongName268[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCA, 0xAE, 0xCD, 0xBD, 0xC2, 0xC9, 0xC9, 0xC6, 0xFF };
+static const u8 sSongName269[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC7, 0xBF, 0xAE, 0xBC, 0xAE, 0xBC, 0xC3, 0xC1, 0xFF };
+static const u8 sSongName270[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC7, 0xBF, 0xAE, 0xBC, 0xAE, 0xCD, 0xC7, 0xBB, 0xC6, 0xC6, 0xFF };
+static const u8 sSongName271[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC7, 0xBF, 0xAE, 0xD1, 0xBB, 0xCD, 0xCF, 0xCC, 0xBF, 0xFF };
+static const u8 sSongName272[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC7, 0xBF, 0xAE, 0xD4, 0xBB, 0xC8, 0xC8, 0xBF, 0xC8, 0xFF };
+static const u8 sSongName273[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xBB, 0xC8, 0xC8, 0xBB, 0xC3, 0xFF };
+static const u8 sSongName274[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCD, 0xC6, 0xC9, 0xCE, 0xFF };
+static const u8 sSongName275[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xBB, 0xC4, 0xC3, 0xCE, 0xC9, 0xFF };
+static const u8 sSongName276[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC1, 0xD3, 0xC7, 0xFF };
+static const u8 sSongName277[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCA, 0xCF, 0xCC, 0xC3, 0xC8, 0xFF };
+static const u8 sSongName278[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xBE, 0xBF, 0xC7, 0xC9, 0xFF };
+static const u8 sSongName279[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCE, 0xC3, 0xCE, 0xC6, 0xBF, 0xFF };
+static const u8 sSongName280[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC1, 0xCF, 0xCC, 0xBF, 0xC8, 0xFF };
+static const u8 sSongName281[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCD, 0xC2, 0xC3, 0xC9, 0xC8, 0xFF };
+static const u8 sSongName282[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC5, 0xBB, 0xC3, 0xC2, 0xCF, 0xC5, 0xCF, 0xFF };
+static const u8 sSongName283[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xBD, 0xD3, 0xBD, 0xC6, 0xC3, 0xC8, 0xC1, 0xFF };
+static const u8 sSongName284[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCC, 0xC9, 0xBD, 0xC5, 0xBF, 0xCE, 0xFF };
+static const u8 sSongName285[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCD, 0xC2, 0xC9, 0xCF, 0xC4, 0xC9, 0xFF };
+static const u8 sSongName286[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCD, 0xC2, 0xC9, 0xCF, 0xC8, 0xBF, 0xC8, 0xFF };
+static const u8 sSongName287[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xBE, 0xBF, 0xC8, 0xBE, 0xC9, 0xCF, 0xFF };
+static const u8 sSongName288[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCE, 0xAE, 0xC7, 0xC9, 0xCC, 0xC3, 0xFF };
+static const u8 sSongName289[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC9, 0xCE, 0xCD, 0xCF, 0xC5, 0xC3, 0xC7, 0xC3, 0xFF };
+static const u8 sSongName290[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCA, 0xC9, 0xC5, 0xBF, 0xD3, 0xBB, 0xCD, 0xC2, 0xC3, 0xFF };
+static const u8 sSongName291[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xBF, 0xC8, 0xBE, 0xC3, 0xC8, 0xC1, 0xFF };
+static const u8 sSongName292[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC6, 0xC9, 0xBB, 0xBE, 0xA1, 0xA2, 0xFF };
+static const u8 sSongName293[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC9, 0xCA, 0xBF, 0xC8, 0xC3, 0xC8, 0xC1, 0xFF };
+static const u8 sSongName294[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC6, 0xC9, 0xBB, 0xBE, 0xA1, 0xA3, 0xFF };
+static const u8 sSongName295[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC6, 0xC9, 0xBB, 0xBE, 0xA1, 0xA4, 0xFF };
+static const u8 sSongName296[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xBD, 0xC2, 0xBB, 0xC7, 0xCA, 0xAE, 0xCC, 0xFF };
+static const u8 sSongName297[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xD0, 0xCD, 0xAE, 0xC1, 0xD3, 0xC7, 0xFF };
+static const u8 sSongName298[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xD0, 0xCD, 0xAE, 0xCE, 0xC9, 0xCC, 0xBF, 0xFF };
+static const u8 sSongName299[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xD0, 0xCD, 0xAE, 0xD3, 0xBB, 0xCD, 0xBF, 0xC3, 0xFF };
+static const u8 sSongName300[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xD0, 0xCD, 0xAE, 0xC6, 0xBB, 0xCD, 0xCE, 0xFF };
+static const u8 sSongName301[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC7, 0xBB, 0xCD, 0xBB, 0xCC, 0xBB, 0xFF };
+static const u8 sSongName302[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC5, 0xBF, 0xC8, 0xC5, 0xD3, 0xCF, 0xFF };
+static const u8 sSongName303[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC9, 0xC2, 0xC5, 0xC3, 0xBE, 0xC9, 0xFF };
+static const u8 sSongName304[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCA, 0xC9, 0xC5, 0xBF, 0xBD, 0xBF, 0xC8, 0xFF };
+static const u8 sSongName305[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCD, 0xBB, 0xC8, 0xCE, 0xC9, 0xBB, 0xC8, 0xFF };
+static const u8 sSongName306[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC8, 0xBB, 0xC7, 0xC3, 0xC8, 0xC9, 0xCC, 0xC3, 0xFF };
+static const u8 sSongName307[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCA, 0xAE, 0xCE, 0xC9, 0xD1, 0xBF, 0xCC, 0xFF };
+static const u8 sSongName308[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCD, 0xC2, 0xC3, 0xCC, 0xCF, 0xC2, 0xCF, 0xFF };
+static const u8 sSongName309[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC2, 0xBB, 0xC8, 0xBB, 0xBE, 0xBB, 0xFF };
+static const u8 sSongName310[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCE, 0xBB, 0xC7, 0xBB, 0xC7, 0xCF, 0xCD, 0xC3, 0xFF };
+static const u8 sSongName311[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xD1, 0xC3, 0xC8, 0xAE, 0xCE, 0xCC, 0xBF, 0xFF };
+static const u8 sSongName312[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xD1, 0xC3, 0xC8, 0xAE, 0xD3, 0xBB, 0xCD, 0xBF, 0xC3, 0xFF };
+static const u8 sSongName313[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xD1, 0xC3, 0xC8, 0xAE, 0xC1, 0xD3, 0xC7, 0xFF };
+static const u8 sSongName314[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC5, 0xCF, 0xBD, 0xC2, 0xC3, 0xBC, 0xBB, 0xFF };
+static const u8 sSongName315[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC8, 0xC3, 0xBC, 0xC3, 0xFF };
+static const u8 sSongName316[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCC, 0xC3, 0xD0, 0xBB, 0xC6, 0xA2, 0xFF };
+static const u8 sSongName317[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCC, 0xC3, 0xD0, 0xBB, 0xC6, 0xA3, 0xFF };
+static const u8 sSongName318[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC0, 0xBB, 0xC8, 0xA3, 0xFF };
+static const u8 sSongName319[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC0, 0xBB, 0xC8, 0xA6, 0xFF };
+static const u8 sSongName320[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC0, 0xBB, 0xC8, 0xA7, 0xFF };
+static const u8 sSongName321[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC7, 0xBF, 0xAE, 0xCA, 0xC2, 0xC9, 0xCE, 0xC9, 0xFF };
+static const u8 sSongName322[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCE, 0xC3, 0xCE, 0xC6, 0xBF, 0xCC, 0xC9, 0xC1, 0xFF };
+static const u8 sSongName323[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC1, 0xBF, 0xCE, 0xAE, 0xD3, 0xBB, 0xCD, 0xBF, 0xC3, 0xFF };
+static const u8 sSongName324[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCD, 0xC9, 0xCF, 0xCD, 0xBB, 0xFF };
+static const u8 sSongName325[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCD, 0xBF, 0xC5, 0xBB, 0xC3, 0xC5, 0xBB, 0xC8, 0xFF };
+static const u8 sSongName326[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCD, 0xBF, 0xC3, 0xBC, 0xBF, 0xCE, 0xCF, 0xFF };
+static const u8 sSongName327[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC4, 0xCF, 0xC7, 0xCA, 0xFF };
+static const u8 sSongName328[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCF, 0xC8, 0xC3, 0xC9, 0xC8, 0xFF };
+static const u8 sSongName329[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC8, 0xBF, 0xCE, 0xD1, 0xC9, 0xCC, 0xC5, 0xFF };
+static const u8 sSongName330[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC9, 0xC5, 0xCF, 0xCC, 0xC3, 0xC7, 0xC9, 0xC8, 0xC9, 0xFF };
+static const u8 sSongName331[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC5, 0xC3, 0xC8, 0xC9, 0xC7, 0xC3, 0xC5, 0xCF, 0xC3, 0xFF };
+static const u8 sSongName332[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC8, 0xBB, 0xC8, 0xBB, 0xBE, 0xCF, 0xC8, 0xC1, 0xBF, 0xC9, 0xC8, 0xFF };
+static const u8 sSongName333[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC9, 0xCD, 0xC2, 0xC3, 0xBF, 0xAE, 0xCE, 0xD0, 0xFF };
+static const u8 sSongName334[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC8, 0xBB, 0xC8, 0xBB, 0xCD, 0xC2, 0xC3, 0xC7, 0xBB, 0xFF };
+static const u8 sSongName335[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC8, 0xBB, 0xC8, 0xBB, 0xC3, 0xCD, 0xBF, 0xC5, 0xC3, 0xFF };
+static const u8 sSongName336[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC8, 0xBB, 0xC8, 0xBB, 0xA2, 0xA3, 0xA4, 0xFF };
+static const u8 sSongName337[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC8, 0xBB, 0xC8, 0xBB, 0xA5, 0xA6, 0xFF };
+static const u8 sSongName338[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xC8, 0xBB, 0xC8, 0xBB, 0xA7, 0xA8, 0xFF };
+static const u8 sSongName339[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCA, 0xC9, 0xC5, 0xBF, 0xC0, 0xCF, 0xBF, 0xFF };
+static const u8 sSongName340[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xD0, 0xCD, 0xAE, 0xBE, 0xBF, 0xC9, 0xFF };
+static const u8 sSongName341[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xD0, 0xCD, 0xAE, 0xC7, 0xD3, 0xCF, 0xA3, 0xFF };
+static const u8 sSongName342[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xD0, 0xCD, 0xAE, 0xBE, 0xBF, 0xC8, 0xFF };
+static const u8 sSongName343[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xBF, 0xD2, 0xBF, 0xD3, 0xBF, 0xFF };
+static const u8 sSongName344[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xBE, 0xBF, 0xC9, 0xBF, 0xD3, 0xBF, 0xFF };
+static const u8 sSongName345[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCE, 0xAE, 0xCE, 0xC9, 0xD1, 0xBF, 0xCC, 0xFF };
+static const u8 sSongName346[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCD, 0xC6, 0xC9, 0xD1, 0xC7, 0xBB, 0xCD, 0xBB, 0xCC, 0xBB, 0xFF };
+static const u8 sSongName347[] = { 0xC7, 0xCF, 0xCD, 0xAE, 0xCE, 0xD0, 0xC8, 0xC9, 0xC3, 0xD4, 0xBF, 0xFF };
+
+static const u8 *const sSeNames[256] =
+{
+    sSongNameStop,
+    sSongName002,
+    sSongName003,
+    sSongName004,
+    sSongName005,
+    sSongName006,
+    sSongName007,
+    sSongName008,
+    sSongName009,
+    sSongName010,
+    sSongName011,
+    sSongName012,
+    sSongName013,
+    sSongName014,
+    sSongName015,
+    sSongName016,
+    sSongName017,
+    sSongName018,
+    sSongName019,
+    sSongName020,
+    sSongName021,
+    sSongName022,
+    sSongName023,
+    sSongName024,
+    sSongName025,
+    sSongName026,
+    sSongName027,
+    sSongName028,
+    sSongName029,
+    sSongName030,
+    sSongName031,
+    sSongName032,
+    sSongName033,
+    sSongName034,
+    sSongName035,
+    sSongName036,
+    sSongName037,
+    sSongName038,
+    sSongName039,
+    sSongName040,
+    sSongName041,
+    sSongName042,
+    sSongName043,
+    sSongName044,
+    sSongName045,
+    sSongName046,
+    sSongName047,
+    sSongName048,
+    sSongName049,
+    sSongName050,
+    sSongName051,
+    sSongName052,
+    sSongName053,
+    sSongName054,
+    sSongName055,
+    sSongName056,
+    sSongName057,
+    sSongName058,
+    sSongName059,
+    sSongName060,
+    sSongName061,
+    sSongName062,
+    sSongName063,
+    sSongName064,
+    sSongName065,
+    sSongName066,
+    sSongName067,
+    sSongName068,
+    sSongName069,
+    sSongName070,
+    sSongName071,
+    sSongName072,
+    sSongName073,
+    sSongName074,
+    sSongName075,
+    sSongName076,
+    sSongName077,
+    sSongName078,
+    sSongName079,
+    sSongName080,
+    sSongName081,
+    sSongName082,
+    sSongName083,
+    sSongName084,
+    sSongName085,
+    sSongName086,
+    sSongName087,
+    sSongName088,
+    sSongName089,
+    sSongName090,
+    sSongName091,
+    sSongName092,
+    sSongName093,
+    sSongName094,
+    sSongName095,
+    sSongName096,
+    sSongName097,
+    sSongName098,
+    sSongName099,
+    sSongName100,
+    sSongName101,
+    sSongName102,
+    sSongName103,
+    sSongName104,
+    sSongName105,
+    sSongName106,
+    sSongName107,
+    sSongName108,
+    sSongName109,
+    sSongName110,
+    sSongName111,
+    sSongName112,
+    sSongName113,
+    sSongName114,
+    sSongName115,
+    sSongName116,
+    sSongName117,
+    sSongName118,
+    sSongName119,
+    sSongName120,
+    sSongName121,
+    sSongName122,
+    sSongName123,
+    sSongName124,
+    sSongName125,
+    sSongName126,
+    sSongName127,
+    sSongName128,
+    sSongName129,
+    sSongName130,
+    sSongName131,
+    sSongName132,
+    sSongName133,
+    sSongName134,
+    sSongName135,
+    sSongName136,
+    sSongName137,
+    sSongName138,
+    sSongName139,
+    sSongName140,
+    sSongName141,
+    sSongName142,
+    sSongName143,
+    sSongName144,
+    sSongName145,
+    sSongName146,
+    sSongName147,
+    sSongName148,
+    sSongName149,
+    sSongName150,
+    sSongName151,
+    sSongName152,
+    sSongName153,
+    sSongName154,
+    sSongName155,
+    sSongName156,
+    sSongName157,
+    sSongName158,
+    sSongName159,
+    sSongName160,
+    sSongName161,
+    sSongName162,
+    sSongName163,
+    sSongName164,
+    sSongName165,
+    sSongName166,
+    sSongName167,
+    sSongName168,
+    sSongName169,
+    sSongName170,
+    sSongName171,
+    sSongName172,
+    sSongName173,
+    sSongName174,
+    sSongName175,
+    sSongName176,
+    sSongName177,
+    sSongName178,
+    sSongName179,
+    sSongName180,
+    sSongName181,
+    sSongName182,
+    sSongName183,
+    sSongName184,
+    sSongName185,
+    sSongName186,
+    sSongName187,
+    sSongName188,
+    sSongName189,
+    sSongName190,
+    sSongName191,
+    sSongName192,
+    sSongName193,
+    sSongName194,
+    sSongName195,
+    sSongName196,
+    sSongName197,
+    sSongName198,
+    sSongName199,
+    sSongName200,
+    sSongName201,
+    sSongName202,
+    sSongName203,
+    sSongName204,
+    sSongName205,
+    sSongName206,
+    sSongName207,
+    sSongName208,
+    sSongName209,
+    sSongName210,
+    sSongName211,
+    sSongName212,
+    sSongName213,
+    sSongName214,
+    sSongName215,
+    sSongName216,
+    sSongName217,
+    sSongName218,
+    sSongName219,
+    sSongName220,
+    sSongName221,
+    sSongName222,
+    sSongName223,
+    sSongName224,
+    sSongName225,
+    sSongName226,
+    sSongName227,
+    sSongName228,
+    sSongName229,
+    sSongName230,
+    sSongName231,
+    sSongName232,
+    sSongName233,
+    sSongName234,
+    sSongName235,
+    sSongName236,
+    sSongName237,
+    sSongName238,
+    sSongName239,
+    sSongName240,
+    sSongName241,
+    sSongName242,
+    sSongName243,
+    sSongName244,
+    sSongName245,
+    sSongName246,
+    sSongName247,
+    sSongName248,
+    sSongName249,
+    sSongName250,
+    sSongName251,
+    sSongName252,
+    sSongName253,
+    sSongName254,
+    sSongName255,
+    sSongName256,
+};
+
+static const u8 *const sBgmNames[92] =
+{
+    sSongNameStop,
+    sSongName257,
+    sSongName258,
+    sSongName259,
+    sSongName260,
+    sSongName261,
+    sSongName262,
+    sSongName263,
+    sSongName264,
+    sSongName265,
+    sSongName266,
+    sSongName267,
+    sSongName268,
+    sSongName269,
+    sSongName270,
+    sSongName271,
+    sSongName272,
+    sSongName273,
+    sSongName274,
+    sSongName275,
+    sSongName276,
+    sSongName277,
+    sSongName278,
+    sSongName279,
+    sSongName280,
+    sSongName281,
+    sSongName282,
+    sSongName283,
+    sSongName284,
+    sSongName285,
+    sSongName286,
+    sSongName287,
+    sSongName288,
+    sSongName289,
+    sSongName290,
+    sSongName291,
+    sSongName292,
+    sSongName293,
+    sSongName294,
+    sSongName295,
+    sSongName296,
+    sSongName297,
+    sSongName298,
+    sSongName299,
+    sSongName300,
+    sSongName301,
+    sSongName302,
+    sSongName303,
+    sSongName304,
+    sSongName305,
+    sSongName306,
+    sSongName307,
+    sSongName308,
+    sSongName309,
+    sSongName310,
+    sSongName311,
+    sSongName312,
+    sSongName313,
+    sSongName314,
+    sSongName315,
+    sSongName316,
+    sSongName317,
+    sSongName318,
+    sSongName319,
+    sSongName320,
+    sSongName321,
+    sSongName322,
+    sSongName323,
+    sSongName324,
+    sSongName325,
+    sSongName326,
+    sSongName327,
+    sSongName328,
+    sSongName329,
+    sSongName330,
+    sSongName331,
+    sSongName332,
+    sSongName333,
+    sSongName334,
+    sSongName335,
+    sSongName336,
+    sSongName337,
+    sSongName338,
+    sSongName339,
+    sSongName340,
+    sSongName341,
+    sSongName342,
+    sSongName343,
+    sSongName344,
+    sSongName345,
+    sSongName346,
+    sSongName347,
+};

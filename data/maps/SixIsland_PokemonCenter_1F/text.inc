@@ -1,0 +1,36 @@
+SixIsland_PokemonCenter_1F_Text_SomethingHiddenOnThisIsland::
+	.string "いせきを　さがして　10ねん\n"
+	.string "いや　いせきを　さがして　20ねん\p"
+	.string "この　しまには　なにかが\n"
+	.string "あるという　よかんが　するぞ！$"
+
+SixIsland_PokemonCenter_1F_Text_SomeMonsEvolveByTradingWithHeldItem::
+	.string "つうしん　こうかん　するだけで\n"
+	.string "しんか　する　ポケモンは\l"
+	.string "しっている　だろう\p"
+	.string "だが　なにかを　もたせて\n"
+	.string "つうしん　こうかん　すると\l"
+	.string "しんか　する　ポケモンが\l"
+	.string "いるのは　ごぞんじ　かな？$"
+
+SixIsland_PokemonCenter_1F_Text_RivalImpossibleToGetAllMonsAroundHere::
+	.string "{RIVAL}『あ　{PLAYER}…！\n"
+	.string "ずかん　どのくらい　あつまった？\p"
+	.string "このへんを　うろうろ\n"
+	.string "してる　だけじゃ\l"
+	.string "ぜんぶの　ポケモン　なんて\l"
+	.string "むり　かもな！\p"
+	.string "もっと　とおい　ところに\n"
+	.string "おれたちの　しらない　ポケモンが\l"
+	.string "いたと　したら……\p"
+	.string "………　………　………\p"
+	.string "まっ　おれが　ダメなら\n"
+	.string "おまえも　ダメだろーな！\p"
+	.string "おれは　ポケモンを　きたえながら\n"
+	.string "あせらず　のんびりと\l"
+	.string "あつめる　ことに　するぜ！\p"
+	.string "そうと　きまれば　こんなとこ\n"
+	.string "いつまでも　いらんねーぜ\l"
+	.string "いちど　かえると　するか！\p"
+	.string "じゃあな　バイビー！$"
+

@@ -1,0 +1,8 @@
+gRfuSlotStatusUNI
+#begin ORIGINAL
+gRfuSlotStatusUNIExtra
+#end
+gRfuSlotStatusNI
+gRfuLinkStatus
+gRfuStatic
+gRfuFixed

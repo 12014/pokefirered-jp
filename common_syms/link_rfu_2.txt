@@ -1,0 +1,6 @@
+#begin SWITCH
+sRfuAPIBuffer
+#end
+gHostRfuGameData
+gRfu
+gHostRfuUsername

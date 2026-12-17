@@ -1,0 +1,18 @@
+PokemonLeague_HallOfFame_Text_OakCongratulations::
+	.string "オーキド『……　おほんッ！\n"
+	.string "おめでとう！　{PLAYER}！\p"
+	.string "ここは……\n"
+	.string "れきだいの　ポケモン　リーグ\l"
+	.string "トレーナーの　もとで……\p"
+	.string "かつやく　した　ポケモン　たちを\n"
+	.string "えいえんに　きろく　して\l"
+	.string "たたえる　フロア　である！\p"
+	.string "ポケモン　トレーナーは　ここに\n"
+	.string "きろく　される　よろこびを\l"
+	.string "でんどういり　と　よんで　いる！\p"
+	.string "{PLAYER}！　おまえは\n"
+	.string "はげしい　たたかいの　すえ\l"
+	.string "リーグ　チャンピオンと　なった！\p"
+	.string "ここに　{PLAYER}の　なまえと\n"
+	.string "ポケモン　たちを　きろく　しよう！$"
+

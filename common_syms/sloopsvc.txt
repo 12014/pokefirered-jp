@@ -1,0 +1,2 @@
+gSvc47Params
+gSloopRfuLinkStatus
