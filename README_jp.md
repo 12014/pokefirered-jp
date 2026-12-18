@@ -1,6 +1,6 @@
 [English](./README.md) | [日本語](./README_jp.md)
 
-# Pocket Monsters - Firered and Leafgreen (J)
+# Pocket Monsters - FireRed and LeafGreen (J)
 
 ## このリポジトリについて
 
