@@ -7,13 +7,14 @@
 
 这里是基于PRET团队的[英文口袋妖怪火红反编译项目](https://github.com/pret/pokefirered)所构建的日文版口袋妖怪火红/叶绿反编译项目。  
 当前可根据该源码构建六种ROM，分别如下所示：  
+**（★★仓库本身不包含任何GBA格式的ROM文件★★）**  
 * [**pokefirered_jp.gba （日文版火红1.0）**](https://datomatic.no-intro.org/index.php?page=show_record&s=23&n=1341)  `sha1: 04139887b6cd8f53269aca098295b006ddba6cfe`
 * [**pokeleafgreen_jp.gba （日文版叶绿1.0）**](https://datomatic.no-intro.org/index.php?page=show_record&s=23&n=1343) `sha1: 5946f1b59e8d71cc61249661464d864185c92a5f`
 * [**pokefirered_jp_rev1.gba（日文版火红1.1）**](https://datomatic.no-intro.org/index.php?page=show_record&s=23&n=2641) `sha1: 7c7107b87c3ccf6e3dbceb9cf80ceeffb25a1857`
 * [**pokeleafgreen_jp_rev1.gba （日文版叶绿1.1）**](https://datomatic.no-intro.org/index.php?page=show_record&s=23&n=2877) `sha1: de9d5a844f9bfb63a4448cccd4a2d186ecf455c3`
 * [**pokefirered_jp_switch.gba （Switch日文版火红）**](https://wiki.no-intro.org/index.php?title=Official_ROM_dumps) `sha1: 1917339278af16fe54f2c528d96f6038a1f67bd5`
 * [**pokeleafgreen_jp_switch.gba （Switch日文版叶绿）**](https://wiki.no-intro.org/index.php?title=Official_ROM_dumps) `sha1: 5a8f9f1339ed3a86d7dcd3e3ef2320233f7d593c`
-  
+
 **默认构建ROM为日文版火红1.0，其余各类可参考[INSTALL.md](INSTALL.md)进行配置与构建**  
   
 ## 注意事项
