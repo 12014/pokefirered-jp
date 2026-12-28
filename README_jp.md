@@ -17,6 +17,7 @@
 * [**pokefirered_jp_switch.gba （NS版FR）**](https://wiki.no-intro.org/index.php?title=Official_ROM_dumps) `sha1: 1917339278af16fe54f2c528d96f6038a1f67bd5`
 * [**pokeleafgreen_jp_switch.gba （NS版LG）**](https://wiki.no-intro.org/index.php?title=Official_ROM_dumps) `sha1: 5a8f9f1339ed3a86d7dcd3e3ef2320233f7d593c`
 
+**インストール・ビルドの手順は、リポジトリにおける[INSTALL.md](INSTALL.md)をご参照ください。**  
 **初期設定で、初期版FR（FR1.0）のROMがビルドされます。**  
 **全てのROMはデコンプデータからの編集・改造が可能です。**
 
