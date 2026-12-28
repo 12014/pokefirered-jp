@@ -1,4 +1,4 @@
-[English](./README.md) | [日本語](./README_jp.md)
+[English](./README.md) | [日本語](./README_jp.md) | [简体中文](./README_chs.md)
 # Pocket Monsters - FireRed and LeafGreen (J)
 
 This is a decompilation of Japanese Pokémon FireRed and LeafGreen, based on [the decompilation work of English Pokémon FireRed and LeafGreen](https://github.com/pret/pokefirered) by PRET.
