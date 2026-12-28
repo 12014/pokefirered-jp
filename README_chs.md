@@ -20,7 +20,7 @@
 * 本仓库部分代码由**AI生成**。  
 * 本仓库为仅供学习的开源项目，可用作**汉化蓝本**及**改版蓝本**，以及对于第三世代口袋游戏的各种形式的**源码研究**。  
 * 本仓库为热爱GBA第三世代口袋游戏的爱好者制作，其与The Pokémon Company，Game Freak等Pokémon系列商标持有者**完全无关**。  
-* 本仓库的根本目的是实现**与原ROM的精确匹配**，**不涉及或包含任何汉化内容及新世代内容**。如有需要请自行根据各类[反编译改版教程](https://github.com/pret/pokeemerald/wiki)添加。也可参照**添加汉化代码与新世代内容的中文[绿宝石扩展](https://github.com/rh-hideout-chinese/pokeemerald-expansion)**自行移植。  
+* 本仓库的根本目的是实现**与原ROM的精确匹配**，**不涉及或包含任何汉化内容及新世代内容**。如有需要请自行根据各类[反编译改版教程](https://github.com/pret/pokeemerald/wiki)添加。也可参照添加汉化代码与新世代内容的[中文绿宝石扩展](https://github.com/rh-hideout-chinese/pokeemerald-expansion)自行移植。  
   
 ## 重要声明
 * 严厉**禁止**使用本源码进行**任何形式的盈利行为**。包括且不限于以下范畴：  
