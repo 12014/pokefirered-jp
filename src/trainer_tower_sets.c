@@ -39,7 +39,7 @@ const struct EReaderTrainerTowerSetSubstruct gTrainerTowerLocalHeader = {
 	.checksum = 0,
 };
 
-static const struct TrainerTowerFloor sTrainerTowerFloor_Single_1 = {
+const struct TrainerTowerFloor gTrainerTowerFloor_Single_1 = {
 	.id = 0,
 	.floorIdx = 4,
 	.challengeType = CHALLENGE_TYPE_SINGLE,
@@ -105,7 +105,7 @@ static const struct TrainerTowerFloor sTrainerTowerFloor_Single_1 = {
 	.checksum = 0x000145C5,
 };
 
-static const struct TrainerTowerFloor sTrainerTowerFloor_Double_2 = {
+const struct TrainerTowerFloor gTrainerTowerFloor_Double_2 = {
 	.id = 0,
 	.floorIdx = 4,
 	.challengeType = CHALLENGE_TYPE_DOUBLE,
@@ -194,7 +194,7 @@ static const struct TrainerTowerFloor sTrainerTowerFloor_Double_2 = {
 	.checksum = 0x00011A85,
 };
 
-static const struct TrainerTowerFloor sTrainerTowerFloor_Knockout_3 = {
+const struct TrainerTowerFloor gTrainerTowerFloor_Knockout_3 = {
 	.id = 0,
 	.floorIdx = 4,
 	.challengeType = CHALLENGE_TYPE_KNOCKOUT,
@@ -341,7 +341,7 @@ static const struct TrainerTowerFloor sTrainerTowerFloor_Knockout_3 = {
 	.checksum = 0x000108BF,
 };
 
-static const struct TrainerTowerFloor sTrainerTowerFloor_Single_4 = {
+const struct TrainerTowerFloor gTrainerTowerFloor_Single_4 = {
 	.id = 0,
 	.floorIdx = 4,
 	.challengeType = CHALLENGE_TYPE_SINGLE,

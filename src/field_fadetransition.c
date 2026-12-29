@@ -2,6 +2,9 @@
 #include "gflib.h"
 #include "field_fadetransition.h"
 #include "overworld.h"
+#if DEBUG
+#include "new_game.h"
+#endif
 #include "fldeff.h"
 #include "field_weather.h"
 #include "map_preview_screen.h"
@@ -677,6 +680,15 @@ void ReturnFromLinkRoom(void)
 {
     CreateTask(Task_ReturnFromLinkRoomWarp, 10);
 }
+
+#if DEBUG
+void Debug_CycleWarpDestinationAndWarp(void)
+{
+    Debug_SetNextWarpDestination();
+    DoWarp();
+    LockPlayerFieldControls();
+}
+#endif
 
 static void Task_Teleport2Warp(u8 taskId)
 {

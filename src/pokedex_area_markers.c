@@ -35,6 +35,10 @@ enum {
     MARKER_LARGE_V,
 };
 
+#if DEBUG
+static EWRAM_DATA s8 sDebugMarker[3] = {0};
+#endif
+
 static const u16 sMarkerPal[] = INCBIN_U16("graphics/pokedex/area_markers/marker.gbapal");
 static const u32 sMarkerTiles[] = INCBIN_U32("graphics/pokedex/area_markers/marker.4bpp.lz");
 
@@ -272,3 +276,51 @@ u8 GetNumPokedexAreaMarkers(u8 taskId)
     struct PAM_TaskData * data = (void *)gTasks[taskId].data;
     return data->subsprites.subspriteCount;
 }
+
+#if DEBUG
+#define sTaskId data[0]
+#define sMarkerId data[1]
+
+void Debug_EditAreaMarker(struct Sprite *sprite)
+{
+    struct PAM_TaskData *taskData = (void *)gTasks[sprite->sTaskId].data;
+    struct Subsprite *marker;
+
+    taskData->subsprites.subspriteCount = 1;
+    marker = taskData->buffer;
+    if (JOY_REPT(DPAD_LEFT))
+        marker->x--;
+    if (JOY_REPT(DPAD_RIGHT))
+        marker->x++;
+    if (JOY_REPT(DPAD_UP))
+        marker->y--;
+    if (JOY_REPT(DPAD_DOWN))
+        marker->y++;
+    if (JOY_NEW(L_BUTTON))
+    {
+        if (sprite->sMarkerId > 0)
+            sprite->sMarkerId--;
+        else
+            sprite->sMarkerId = MARKER_LARGE_V;
+        marker->shape = sSubsprites[sprite->sMarkerId]->shape;
+        marker->size = sSubsprites[sprite->sMarkerId]->size;
+        marker->tileOffset = sSubsprites[sprite->sMarkerId]->tileOffset;
+    }
+    if (JOY_NEW(R_BUTTON))
+    {
+        if (sprite->sMarkerId < MARKER_LARGE_V)
+            sprite->sMarkerId++;
+        else
+            sprite->sMarkerId = MARKER_CIRCULAR;
+        marker->shape = sSubsprites[sprite->sMarkerId]->shape;
+        marker->size = sSubsprites[sprite->sMarkerId]->size;
+        marker->tileOffset = sSubsprites[sprite->sMarkerId]->tileOffset;
+    }
+    sDebugMarker[0] = sprite->sMarkerId;
+    sDebugMarker[1] = marker->x;
+    sDebugMarker[2] = marker->y;
+}
+
+#undef sTaskId
+#undef sMarkerId
+#endif

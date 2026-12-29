@@ -1,5 +1,8 @@
 #include "global.h"
 #include "gflib.h"
+#if DEBUG
+#include "event_data.h"
+#endif
 #include "decompress.h"
 #include "menu.h"
 #include "new_menu_helpers.h"
@@ -158,22 +161,58 @@ static const struct WonderGraphics sCardGraphics[NUM_WONDER_BGS] = {
     {.titleTextPal = 1, .bodyTextPal = 0, .footerTextPal = 0, .stampShadowPal = 7, .tiles = sCard7Gfx, .map = sCard7Map, .pal = sCard7Pal}
 };
 
+#if DEBUG
+static const u8 sDebugCardFooter[2][WONDER_CARD_TEXT_LENGTH] =
+{
+    __("あいうえおかきくけ あいうえおかきくけあ"),
+    __("かち{DYNAMIC 0x00}くまけ{DYNAMIC 0x01}くこうかん{DYNAMIC 0x02}くてすと"),
+};
+#endif
+
 bool32 WonderCard_Init(struct WonderCard * card, struct WonderCardMetadata * metadata)
 {
+#if !DEBUG
     if (card == NULL || metadata == NULL)
         return FALSE;
+#endif
     sWonderCardData = AllocZeroed(sizeof(*sWonderCardData));
     if (sWonderCardData == NULL)
         return FALSE;
-    sWonderCardData->card = *card;
-    sWonderCardData->cardMetadata = *metadata;
-    if (sWonderCardData->card.bgType >= NUM_WONDER_BGS)
-        sWonderCardData->card.bgType = 0;
-    if (sWonderCardData->card.type >= CARD_TYPE_COUNT)
-        sWonderCardData->card.type = 0;
-    if (sWonderCardData->card.maxStamps > MAX_STAMP_CARD_STAMPS)
-        sWonderCardData->card.maxStamps = 0;
-    sWonderCardData->gfx = &sCardGraphics[sWonderCardData->card.bgType];
+#if DEBUG
+    if (card == NULL)
+    {
+        memset(&sWonderCardData->card, 0, sizeof(sWonderCardData->card));
+        sWonderCardData->cardMetadata = *metadata;
+        sWonderCardData->card.bgType = gSpecialVar_0x8004 % NUM_WONDER_BGS;
+        gSpecialVar_0x8004 = (sWonderCardData->card.bgType + 1) % NUM_WONDER_BGS;
+        sWonderCardData->card.type = gSpecialVar_0x8005 % CARD_TYPE_COUNT;
+        if (JOY_HELD(R_BUTTON))
+            gSpecialVar_0x8005 = (sWonderCardData->card.type + 1) % CARD_TYPE_COUNT;
+        sWonderCardData->gfx = &sCardGraphics[sWonderCardData->card.bgType];
+        sWonderCardData->card.maxStamps = MAX_STAMP_CARD_STAMPS;
+        sWonderCardData->card.iconSpecies = SPECIES_BULBASAUR;
+        sWonderCardData->card.idNumber = 999999;
+        memset(sWonderCardData->card.titleText, 1, sizeof(sWonderCardData->card.titleText));
+        memset(sWonderCardData->card.subtitleText, 2, sizeof(sWonderCardData->card.subtitleText));
+        memset(sWonderCardData->card.bodyText, 3, sizeof(sWonderCardData->card.bodyText));
+        if (sWonderCardData->card.type == CARD_TYPE_LINK_STAT)
+            memcpy(sWonderCardData->card.footerLine1Text, sDebugCardFooter, sizeof(sDebugCardFooter));
+        else
+            memset(sWonderCardData->card.footerLine1Text, 4, sizeof(sDebugCardFooter));
+    }
+    else
+#endif
+    {
+        sWonderCardData->card = *card;
+        sWonderCardData->cardMetadata = *metadata;
+        if (sWonderCardData->card.bgType >= NUM_WONDER_BGS)
+            sWonderCardData->card.bgType = 0;
+        if (sWonderCardData->card.type >= CARD_TYPE_COUNT)
+            sWonderCardData->card.type = 0;
+        if (sWonderCardData->card.maxStamps > MAX_STAMP_CARD_STAMPS)
+            sWonderCardData->card.maxStamps = 0;
+        sWonderCardData->gfx = &sCardGraphics[sWonderCardData->card.bgType];
+    }
     return TRUE;
 }
 

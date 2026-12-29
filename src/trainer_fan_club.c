@@ -1,4 +1,7 @@
 #include "global.h"
+#if DEBUG
+#include "debug.h"
+#endif
 #include "gflib.h"
 #include "battle.h"
 #include "event_data.h"
@@ -21,7 +24,9 @@ struct TrainerFanClub
 
 static void TryLoseFansFromPlayTimeAfterLinkBattle(struct TrainerFanClub *);
 static void UpdateTrainerFanClubGameClear(struct TrainerFanClub *);
+#if !DEBUG
 static u8 PlayerGainRandomTrainerFan(struct TrainerFanClub *);
+#endif
 static u16 GetNumFansOfPlayerInTrainerFanClub(struct TrainerFanClub *);
 static void TryLoseFansFromPlayTime(struct TrainerFanClub *);
 static bool16 IsFanClubMemberFanOfPlayer(struct TrainerFanClub *);
@@ -95,7 +100,11 @@ static u8 TryGainNewFanFromCounter(struct TrainerFanClub *fanClub, u8 a1)
 }
 
 
+#if DEBUG
+u8 PlayerGainRandomTrainerFan(struct TrainerFanClub *fanClub)
+#else
 static u8 PlayerGainRandomTrainerFan(struct TrainerFanClub *fanClub)
+#endif
 {
     static const u8 sFanClubMemberIds[] = {
             FANCLUB_MEMBER2,
@@ -128,7 +137,11 @@ static u8 PlayerGainRandomTrainerFan(struct TrainerFanClub *fanClub)
     return sFanClubMemberIds[idx];
 }
 
+#if DEBUG
+u8 PlayerLoseRandomTrainerFan(struct TrainerFanClub *fanClub)
+#else
 static u8 PlayerLoseRandomTrainerFan(struct TrainerFanClub *fanClub)
+#endif
 {
     static const u8 sFanClubMemberIds[] =
         {

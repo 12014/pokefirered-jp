@@ -965,6 +965,10 @@ void CreateWirelessStatusIndicatorSprite(u8 x, u8 y)
     }
     else
     {
+#if DEBUG
+        sprId = IndexOfSpritePaletteTag(sWirelessStatusIndicatorSpritePalette.tag);
+        FillPalette(RGB_BLACK, OBJ_PLTT_ID(sprId) + 8 + GetMultiplayerId(), PLTT_SIZEOF(1));
+#endif
         sWirelessStatusIndicatorSpriteId = CreateSprite(&sWirelessStatusIndicatorSpriteTemplate, x, y, 0);
         gSprites[sWirelessStatusIndicatorSpriteId].sValidator = STATUS_INDICATOR_ACTIVE;
         gSprites[sWirelessStatusIndicatorSpriteId].sTileStart = GetSpriteTileStartByTag(sWirelessStatusIndicatorSpriteSheet.tag);

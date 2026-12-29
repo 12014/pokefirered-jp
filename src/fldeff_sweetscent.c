@@ -1,4 +1,7 @@
 #include "global.h"
+#if DEBUG
+#include "debug.h"
+#endif
 #include "gflib.h"
 #include "field_player_avatar.h"
 #include "field_effect.h"
@@ -17,10 +20,14 @@ static void StartSweetScentFieldEffect(void);
 static void TrySweetScentEncounter(u8 taskId);
 static void FailSweetScentEncounter(u8 taskId);
 
+#if DEBUG
+void Debug_UseSweetScent(void)
+#else
 static void Unused_StartSweetscentFldeff(void)
+#endif
 {
-	gPartyMenu.slotId = 0;
-	FieldCallback_SweetScent();
+    gPartyMenu.slotId = 0;
+    FieldCallback_SweetScent();
 }
 
 bool8 SetUpFieldMove_SweetScent(void)

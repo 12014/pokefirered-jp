@@ -16,6 +16,7 @@
 #include "save_failed_screen.h"
 #include "quest_log.h"
 #include "sloopsvc.h"
+#include "constants/songs.h"
 
 extern u32 intr_main[];
 
@@ -82,6 +83,10 @@ u8 gLinkTransferringData;
 struct Main gMain;
 u16 gKeyRepeatContinueDelay;
 u8 gSoftResetDisabled;
+#if DEBUG
+bool8 gVBlankOccurred;
+bool8 gEnableFrameDropSound;
+#endif
 IntrFunc gIntrTable[INTR_COUNT];
 bool8 gLinkVSyncDisabled;
 u32 IntrMain_Buffer[0x200];
@@ -365,6 +370,9 @@ void InitIntrHandlers(void)
     REG_IME = 1;
 
     EnableInterrupts(INTR_FLAG_VBLANK);
+#if DEBUG
+    gVBlankOccurred = TRUE;
+#endif
 }
 
 void SetVBlankCallback(IntrCallback callback)
@@ -409,6 +417,12 @@ static void VBlankIntr(void)
     ProcessDma3Requests();
 
     gPcmDmaCounter = gSoundInfo.pcmDmaCounter;
+
+#if DEBUG
+    if (gVBlankOccurred && gEnableFrameDropSound)
+        PlaySE(SE_PIN);
+    gVBlankOccurred = TRUE;
+#endif
 
 #if !defined(NDEBUG) || JAPANESE
     sVcountBeforeSound = REG_VCOUNT;
@@ -471,6 +485,9 @@ static void IntrDummy(void)
 
 static void WaitForVBlank(void)
 {
+#if DEBUG
+    gVBlankOccurred = FALSE;
+#endif
     gMain.intrCheck &= ~INTR_FLAG_VBLANK;
 
     while (!(gMain.intrCheck & INTR_FLAG_VBLANK))

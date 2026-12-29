@@ -384,6 +384,9 @@ static void PrintTopBarTextLeft(const u8 *);
 static void PrintTopBarTextRight(const u8 *);
 static void ClearOrDrawTopBar(bool8);
 static void Task_FlyMap(u8);
+#if DEBUG
+static void Task_DebugFlyMap(u8 taskId);
+#endif
 static void InitFlyMap(void);
 static void FreeFlyMap(u8);
 static void SetFlyWarpDestination(u16);
@@ -3877,6 +3880,36 @@ static void ClearOrDrawTopBar(bool8 clear)
     }
 }
 
+#if DEBUG
+static void InitDebugFlyMap(void)
+{
+    sRegionMap = AllocZeroed(sizeof(struct RegionMap));
+    if (sRegionMap == NULL)
+    {
+        SetMainCallback2(CB2_ReturnToField);
+    }
+    else
+    {
+        gExitStairsMovementDisabled = TRUE;
+        sRegionMap->type = REGIONMAP_TYPE_NORMAL;
+        sRegionMap->mainState = 0;
+        sRegionMap->openState = 0;
+        sRegionMap->loadGfxState = 0;
+        InitRegionMapType();
+        sRegionMap->permissions[MAPPERM_HAS_SWITCH_BUTTON] = TRUE;
+        sRegionMap->permissions[MAPPERM_HAS_MAP_PREVIEW] = FALSE;
+        sRegionMap->permissions[MAPPERM_HAS_OPEN_ANIM] = FALSE;
+        sRegionMap->permissions[MAPPERM_HAS_FLY_DESTINATIONS] = TRUE;
+        FlagSet(FLAG_SYS_SEVII_MAP_123);
+        FlagSet(FLAG_SYS_SEVII_MAP_4567);
+        FlagSet(FLAG_WORLD_MAP_BIRTH_ISLAND_EXTERIOR);
+        FlagSet(FLAG_WORLD_MAP_NAVEL_ROCK_EXTERIOR);
+        sRegionMap->mainTask = Task_DebugFlyMap;
+        SetMainCallback2(CB2_OpenRegionMap);
+    }
+}
+#endif
+
 void CB2_OpenFlyMap(void)
 {
     InitFlyMap();
@@ -4041,3 +4074,109 @@ static void SetFlyWarpDestination(u16 mapsec)
     }
     ReturnToFieldFromFlyMapSelect();
 }
+
+#if DEBUG
+void CB2_OpenDebugFlyMap(void)
+{
+    InitFlyMap();
+    InitDebugFlyMap();
+}
+
+static void Task_DebugFlyMap(u8 taskId)
+{
+    switch (sFlyMap->state)
+    {
+    case 0:
+        BeginNormalPaletteFade(PALETTES_ALL, 0, 16, 0, RGB_BLACK);
+        CreateMapCursor(0, 0);
+        CreatePlayerIcon(1, 1);
+        SetMapCursorInvisibility(FALSE);
+        SetPlayerIconInvisibility(FALSE);
+        InitMapIcons(GetSelectedRegionMap(), taskId, GetMainMapTask());
+        sFlyMap->state++;
+        break;
+    case 1:
+        if (GetRegionMapPermission(MAPPERM_HAS_OPEN_ANIM) == TRUE)
+        {
+            InitMapOpenAnim(taskId, GetMainMapTask());
+        }
+        else
+        {
+            ShowBg(0);
+            ShowBg(3);
+            ShowBg(1);
+            PrintTopBarTextLeft(gText_RegionMap_DPadMove);
+            SetFlyIconInvisibility(GetSelectedRegionMap(), NELEMS(sMapIcons->flyIcons), FALSE);
+            SetDungeonIconInvisibility(GetSelectedRegionMap(), NELEMS(sMapIcons->dungeonIcons), FALSE);
+        }
+        sFlyMap->state++;
+        break;
+    case 2:
+        PrintTopBarTextRight(gText_RegionMap_AButtonOK);
+        ClearOrDrawTopBar(FALSE);
+        sFlyMap->state++;
+        break;
+    case 3:
+        if (!gPaletteFade.active)
+            sFlyMap->state++;
+        break;
+    case 4:
+        switch (GetRegionMapInput())
+        {
+        case MAP_INPUT_MOVE_START:
+        case MAP_INPUT_MOVE_CONT:
+            break;
+        case MAP_INPUT_CANCEL:
+            sFlyMap->state = 6;
+            break;
+        case MAP_INPUT_MOVE_END:
+            DisplayCurrentMapName();
+            DisplayCurrentDungeonName();
+            DrawDungeonNameBox();
+            if (GetMapCursorX() == CANCEL_BUTTON_X && GetMapCursorY() == CANCEL_BUTTON_Y)
+                PrintTopBarTextRight(gText_RegionMap_AButtonCancel);
+            else
+                PrintTopBarTextRight(gText_RegionMap_AButtonOK);
+            break;
+        case MAP_INPUT_A_BUTTON:
+            if (GetMapsecUnderCursor() != MAPSEC_NONE)
+            {
+                sFlyMap->selectedDestination = TRUE;
+                sFlyMap->state++;
+            }
+            break;
+        case MAP_INPUT_SWITCH:
+            InitSwitchMapMenu(GetSelectedRegionMap(), taskId, SaveMainMapTask);
+            break;
+        }
+        break;
+    case 5:
+        if (GetRegionMapPermission(MAPPERM_HAS_OPEN_ANIM) == TRUE)
+            DoMapCloseAnim(taskId);
+        sFlyMap->state++;
+        break;
+    case 6:
+        BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
+        sFlyMap->state++;
+        break;
+    default:
+        if (!gPaletteFade.active)
+        {
+            if (sFlyMap->selectedDestination == TRUE)
+                SetFlyWarpDestination(GetMapsecUnderCursor());
+            if (GetRegionMapPermission(MAPPERM_HAS_OPEN_ANIM) == TRUE)
+                FreeMapOpenCloseAnim();
+            FreeMapIcons();
+            FreeMapCursor();
+            FreePlayerIcon();
+            FreeAndResetGpuRegs();
+            FreeRegionMapForFlyMap();
+            DestroyTask(taskId);
+            FreeAllWindowBuffers();
+            FREE_IF_NOT_NULL(sFlyMap);
+            SetMainCallback2(CB2_ReturnToField);
+        }
+        break;
+    }
+}
+#endif

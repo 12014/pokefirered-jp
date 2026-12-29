@@ -4,6 +4,9 @@
 #include "m4a.h"
 #include "event_data.h"
 #include "help_system.h"
+#if DEBUG
+#include "field_specials.h"
+#endif
 #include "list_menu.h"
 #include "strings.h"
 #include "constants/songs.h"
@@ -49,7 +52,11 @@ u8 RunHelpSystemCallback(void)
             return 0;
         if (JOY_NEW(R_BUTTON) && gHelpSystemToggleWithRButtonDisabled == TRUE)
             return 0;
+#if DEBUG
+        if (JOY_NEW(L_BUTTON))
+#else
         if (JOY_NEW(L_BUTTON | R_BUTTON))
+#endif
         {
             if (!HelpSystem_IsSinglePlayer() || !gHelpSystemEnabled)
             {
@@ -794,3 +801,15 @@ bool8 MoveCursor(u8 by, u8 dirn)
     }
     return FALSE;
 }
+
+#if DEBUG
+void Debug_PrintHelpSystemContextId(void)
+{
+    u8 text[4];
+    s32 digits = CountDigits(sHelpSystemContextId);
+
+    ConvertIntToDecimalStringN(text, sHelpSystemContextId, STR_CONV_MODE_LEFT_ALIGN, digits);
+    GenerateFontHalfRowLookupTable(TEXT_COLOR_WHITE, TEXT_DYNAMIC_COLOR_6, TEXT_COLOR_DARK_GRAY);
+    HelpSystemRenderText(2, gDecompressionBuffer + 0x3D00, text, 40, 2, 7, 2);
+}
+#endif

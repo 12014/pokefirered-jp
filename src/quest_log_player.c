@@ -213,9 +213,6 @@ struct QuestLogDebugCounters
 
 static struct QuestLogDebugCounters sQuestLogDebugCounters;
 
-// The retail build keeps the counters in the shared RFU debug block.
-extern struct QuestLogDebugCounters sRfuDebug;
-
 void LinkTest_PrintHex(u32 num, u8 x, u8 y, u8 length);
 
 void QuestLogPrintLinkStatus(void)
@@ -231,10 +228,10 @@ void QuestLogPrintLinkStatus(void)
     for (childSlot = 0; childSlot < RFU_CHILD_MAX; childSlot++)
         LinkTest_PrintHex(gRfuLinkStatus->strength[childSlot], 10 + 3 * childSlot, 6, 2);
 
-    if (++sRfuDebug.unk4 == 61)
+    if (++sRfuDebug.frameCounter == 61)
     {
         LinkTest_PrintHex(sRfuDebug.recvCount, 10, 7, 2);
-        sRfuDebug.unk4 = 0;
+        sRfuDebug.frameCounter = 0;
         sRfuDebug.recvCount = 0;
     }
 }

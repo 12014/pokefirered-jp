@@ -1,2 +1,7 @@
 UnusedVarNeededToMatch
+#if DEBUG
+gDebugLinkTimerFlags
+gDebugLinkTimerCalls
+#else
 0x18
+#endif

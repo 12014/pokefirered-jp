@@ -226,6 +226,29 @@ extern u8 gBattleTextBuff1[TEXT_BUFF_ARRAY_COUNT];
 extern u8 gBattleTextBuff2[TEXT_BUFF_ARRAY_COUNT];
 extern u8 gBattleTextBuff3[TEXT_BUFF_ARRAY_COUNT];
 
+struct BattleWindowText
+{
+    u8 fillValue;
+    u8 fontId;
+    u8 x;
+    u8 y;
+    u8 letterSpacing;
+    u8 lineSpacing;
+    u8 speed;
+    u8 fgColor;
+    u8 bgColor;
+    u8 shadowColor;
+};
+
+#if DEBUG
+void CB2_InitBattleMessageTest(void);
+extern const u8 sText_FoePkmnPrefix[];
+extern const u8 sText_Someones[];
+extern const u8 sText_AllyPkmnPrefix[];
+extern const u8 sText_AllyPkmnPrefix2[];
+extern const u8 sText_AllyPkmnPrefix3[];
+#endif
+
 extern const u8 *const gBattleStringsTable[];
 extern const u8 *const gStatNamesTable[];
 extern const u8 *const gPokeblockWasTooXStringTable[];

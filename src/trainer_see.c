@@ -1,7 +1,13 @@
 #include "global.h"
+#if DEBUG
+#include "debug.h"
+#endif
 #include "battle_setup.h"
 #include "event_object_movement.h"
 #include "field_effect.h"
+#if DEBUG
+#include "field_message_box.h"
+#endif
 #include "field_player_avatar.h"
 #include "quest_log.h"
 #include "script.h"
@@ -153,7 +159,12 @@ static u8 GetTrainerApproachDistanceSouth(struct ObjectEvent *trainerObj, s16 ra
         && y <= trainerObj->currentCoords.y + range)
     {
         if (range > 3 && GetFirstInactiveObjectEventId() == OBJECT_EVENTS_COUNT)
+        {
+#if DEBUG
+            ShowFieldMessage(gDebugText_TooManyObjectEvents);
+#endif
             return 0;
+        }
         return (y - trainerObj->currentCoords.y);
     }
     else

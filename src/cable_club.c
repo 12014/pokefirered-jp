@@ -30,7 +30,12 @@
 #include "constants/maps.h"
 
 u32 UnusedVarNeededToMatch[1];
-static EWRAM_DATA u8 sLinkTypeString[24] = {};
+#if DEBUG
+u16 gDebugLinkTimerFlags;
+u32 gDebugLinkTimerCalls;
+static EWRAM_DATA u8 sDebugBlockReceivedFlags = 0;
+#endif
+static EWRAM_DATA u8 sLinkTypeString[24] ALIGNED(4) = {};
 
 static void Task_LinkupStart(u8 taskId);
 static void Task_LinkupAwaitConnection(u8 taskId);
@@ -100,6 +105,18 @@ static const u8 sLinkTypeCodes[][3] = {
     _("ND")
 };
 
+#if DEBUG
+static void Task_DebugWaitForLinkupEnd(u8 taskId)
+{
+    if (!gTasks[gTasks[taskId].data[0]].isActive)
+    {
+        if (gTasks[taskId].data[1] == 5)
+            DestroyTask(taskId);
+        gTasks[taskId].data[1]++;
+    }
+}
+#endif
+
 static void CreateLinkupTask(u8 minPlayers, u8 maxPlayers)
 {
     u8 taskId;
@@ -108,6 +125,9 @@ static void CreateLinkupTask(u8 minPlayers, u8 maxPlayers)
         taskId = CreateTask(Task_LinkupStart, 80);
         gTasks[taskId].tMinPlayers = minPlayers;
         gTasks[taskId].tMaxPlayers = maxPlayers;
+#if DEBUG
+        gTasks[CreateTask(Task_DebugWaitForLinkupEnd, 80)].data[0] = taskId;
+#endif
     }
 }
 
@@ -1023,6 +1043,26 @@ void Task_WaitForLinkPlayerConnection(u8 taskId)
 
 #undef tTimer
 
+#if DEBUG
+static void Task_DebugLinkTimer(u8 taskId);
+
+static void UNUSED Debug_StartLinkTimer(void)
+{
+    if (!FuncIsActiveTask(Task_DebugLinkTimer))
+        CreateTask(Task_DebugLinkTimer, 80);
+    gDebugLinkTimerCalls++;
+}
+
+static void Task_DebugLinkTimer(u8 taskId)
+{
+    if (++gTasks[taskId].data[0] == 30)
+    {
+        gTasks[taskId].data[0] = 0;
+        gDebugLinkTimerFlags |= 1;
+    }
+}
+#endif
+
 static void Task_WaitExitToScript(u8 taskId)
 {
     if (!gReceivedRemoteLinkPlayers)
@@ -1053,6 +1093,23 @@ static bool32 AnyConnectedPartnersPlayingRS(void)
     }
     return FALSE;
 }
+
+#if DEBUG
+void Debug_ResetBlockReceivedFlags(void)
+{
+    sDebugBlockReceivedFlags = 0;
+}
+
+void Debug_SetBlockReceivedFlag(u8 playerId)
+{
+    sDebugBlockReceivedFlags |= 1 << playerId;
+}
+
+u8 Debug_GetBlockReceivedFlags(void)
+{
+    return sDebugBlockReceivedFlags;
+}
+#endif
 
 // Unused
 #ifndef NONMATCHING
@@ -1175,12 +1232,7 @@ static void Task_WaitLinkDataExchangeStart(u8 taskId)
         gTasks[taskId].func = Task_WaitLinkDataExchangeSlave;
 }
 
-// Unused
-//
-// The test menu below only exists in the Japanese build; the US build of
-// cable_club.c has no counterpart for it.  Nothing in this build opens the
-// menu, but the Japanese section still contains its code and data, so both are
-// kept here to preserve the section layout.
+// The Japanese retail builds retain the test menu, but only the debug builds open it.
 void Debug_AddDaycareSteps(u16 numSteps);
 void TriggerPendingDaycareEgg(void);
 void TriggerPendingDaycareMaleEgg(void);
@@ -1218,7 +1270,7 @@ static void Debug_TaskGiveEgg(u8 taskId);
 static void Debug_TaskClearTrainerNameRecords(u8 taskId);
 static void Debug_TaskHatchPartyEggs(u8 taskId);
 static void Debug_TaskSetLongNickname(u8 taskId);
-static void Debug_OpenTestMenu(void);
+void Debug_OpenTestMenu(void);
 static void Debug_TaskPrintTestMenu(u8 taskId);
 void Debug_TaskTestMenuProcessInput(u8 taskId);
 
@@ -1379,8 +1431,7 @@ static void Debug_TaskSetLongNickname(u8 taskId)
     DestroyTask(taskId);
 }
 
-// Unused
-static void Debug_OpenTestMenu(void)
+void Debug_OpenTestMenu(void)
 {
     u8 taskId = CreateTask(Debug_TaskTestMenuProcessInput, 0);
 

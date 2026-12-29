@@ -46,6 +46,9 @@ struct Main
 
 extern struct Main gMain;
 extern bool8 gSoftResetDisabled;
+#if DEBUG
+extern bool8 gEnableFrameDropSound;
+#endif
 extern bool8 gLinkVSyncDisabled;
 
 extern const u8 gGameVersion;

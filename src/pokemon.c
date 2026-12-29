@@ -1,6 +1,9 @@
 #define IS_POKEMON_C
 
 #include "global.h"
+#if DEBUG
+#include "debug.h"
+#endif
 #include "gflib.h"
 #include "random.h"
 #include "text.h"
@@ -71,7 +74,10 @@ static u8 GetNatureFromPersonality(u32 personality);
 static bool8 PartyMonHasStatus(struct Pokemon *mon, u32 unused, u32 healMask, u8 battleId);
 static bool8 HealStatusConditions(struct Pokemon *mon, u32 unused, u32 healMask, u8 battleId);
 static bool8 IsPokemonStorageFull(void);
+#if !DEBUG
 static u8 SendMonToPC(struct Pokemon* mon);
+static void GiveMonInitialMoveset(struct Pokemon *mon);
+#endif
 static void EncryptBoxMon(struct BoxPokemon *boxMon);
 static void DeleteFirstMoveAndGiveMoveToBoxMon(struct BoxPokemon *boxMon, u16 move);
 static void GiveBoxMonInitialMoveset(struct BoxPokemon *boxMon);
@@ -2260,7 +2266,7 @@ void SetBattleMonMoveSlot(struct BattlePokemon *mon, u16 move, u8 slot)
     mon->pp[slot] = gBattleMoves[move].pp;
 }
 
-static void GiveMonInitialMoveset(struct Pokemon *mon)
+void GiveMonInitialMoveset(struct Pokemon *mon)
 {
     GiveBoxMonInitialMoveset(&mon->box);
 }
@@ -3675,7 +3681,7 @@ u8 GiveMonToPlayer(struct Pokemon *mon)
     return MON_GIVEN_TO_PARTY;
 }
 
-static u8 SendMonToPC(struct Pokemon* mon)
+u8 SendMonToPC(struct Pokemon* mon)
 {
     s32 boxNo, boxPos;
 
@@ -6125,6 +6131,10 @@ bool8 ShouldIgnoreDeoxysForm(u8 caseId, u8 battlerId)
             goto ret_false;
         }
         break;
+#if DEBUG
+    case 6:
+        break;
+#endif
     case 0:
     default:
     ret_false:
@@ -6140,6 +6150,10 @@ static u16 GetDeoxysStat(struct Pokemon *mon, s32 statId)
     u16 statValue = 0;
     u8 nature;
 
+#if DEBUG
+    if (gDebugBattleFlags & BATTLE_DEBUG_NORMAL_DEOXYS_STATS)
+        return 0;
+#endif
     if (gBattleTypeFlags & BATTLE_TYPE_LINK_IN_BATTLE || GetMonData(mon, MON_DATA_SPECIES, NULL) != SPECIES_DEOXYS)
         return 0;
 

@@ -414,11 +414,19 @@ struct BattleStruct
     u8 field_89; // unused
     u8 field_8A; // unused
     u8 playerPartyIdx;
+#if DEBUG
+    u8 dbgAICycleMoveTracker[2];
+#else
     u8 field_8C; // unused
     u8 field_8D; // unused
+#endif
     u8 stringMoveType;
     u8 expGetterBattlerId;
+#if DEBUG
+    u8 debugTrainerPicIndex;
+#else
     u8 field_90; // unused
+#endif
     u8 absentBattlerFlags;
     u8 AI_monToSwitchIntoId[2];
     u8 simulatedInputState[4];  // used by Oak/Old Man/Pokedude controllers
@@ -442,7 +450,13 @@ struct BattleStruct
     u8 switchInItemsCounter;
     u8 field_DA; // battle tower related
     u8 turnSideTracker;
+#if DEBUG
+    u8 debugAutoActionState;
+    u8 debugAutoActionDelay;
+    u8 unkDE;
+#else
     u8 fillerDC[0xDF-0xDC];
+#endif
     u8 givenExpMons;
     u8 lastTakenMoveFrom[MAX_BATTLERS_COUNT * MAX_BATTLERS_COUNT * 2];
     u16 castformPalette[MAX_BATTLERS_COUNT][16];
@@ -641,6 +655,11 @@ extern u16 gBattle_WIN1V;
 extern struct BattleSpritesGfx *gMonSpritesGfx;
 extern u8 gBattleOutcome;
 extern u16 gLastUsedItem;
+#if DEBUG
+extern u32 gDebugBattleFlags;
+extern u32 gDebugBattleTrainerAiFlags;
+extern u32 gDebugAutoBattleCount;
+#endif
 extern u32 gBattleTypeFlags;
 extern struct MonSpritesGfx *gMonSpritesGfxPtr;
 extern u16 gTrainerBattleOpponent_A;

@@ -6,6 +6,10 @@
 #include "blit.h"
 #include "constants/help_system.h"
 
+#if DEBUG
+extern u16 sHelpSystemContextId;
+#endif
+
 struct HelpSystemListMenu_sub
 {
     struct ListMenuItem * items;

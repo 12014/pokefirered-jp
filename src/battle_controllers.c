@@ -61,6 +61,16 @@ void SetUpBattleVars(void)
     // Below are never read
     gUnusedFirstBattleVar1 = 0;
     gUnusedFirstBattleVar2 = 0;
+
+#if DEBUG
+    if (gDebugBattleFlags & BATTLE_DEBUG_AUTO_ACTIONS)
+    {
+        gBattleStruct->debugAutoActionState = 0;
+        gBattleStruct->debugAutoActionDelay = 0;
+        gBattleStruct->unkDE = 0;
+        gDebugAutoBattleCount++;
+    }
+#endif
 }
 
 void InitBattleControllers(void)

@@ -1,5 +1,15 @@
 #include "global.h"
 #include "gflib.h"
+#if DEBUG
+#include "debug.h"
+#include "data.h"
+#include "list_menu.h"
+#include "constants/items.h"
+#include "constants/moves.h"
+#include "constants/party_menu.h"
+#include "constants/opponents.h"
+#include "constants/region_map_sections.h"
+#endif
 #include "task.h"
 #include "menu.h"
 #include "menu_helpers.h"
@@ -103,6 +113,9 @@ static void BackUpMapLayout(void);
 static void SetGameStateAtScene(u8);
 static u8 TryRecordActionSequence(struct QuestLogAction *);
 static void Task_BeginQuestLogPlayback(u8);
+#if DEBUG
+static void Task_DebugWaitForQuestLogFade(u8 taskId);
+#endif
 static void QL_LoadObjectsAndTemplates(u8);
 static void QLPlayback_InitOverworldState(void);
 static void SetPokemonCounts(void);
@@ -450,6 +463,14 @@ void TryStartQuestLogPlayback(u8 taskId)
     u8 i;
 
     QL_EnableRecordingSteps();
+#if DEBUG
+    if (JOY_HELD(R_BUTTON))
+    {
+        SetMainCallback2(CB2_ContinueSavedGame);
+        DestroyTask(taskId);
+        return;
+    }
+#endif
     sNumScenes = 0;
     for (i = 0; i < QUEST_LOG_SCENE_COUNT; i++)
     {
@@ -1333,6 +1354,862 @@ void SaveQuestLogData(void)
         SortQuestLogInSav1();
     }
 }
+
+#if DEBUG
+void Debug_PlayQuestLog(void)
+{
+    sCurrentSceneNum = 0;
+    QLPlayback_SetInitialPlayerPosition(0, FALSE);
+    WarpFadeOutScreen();
+    CreateTask(Task_DebugWaitForQuestLogFade, 0);
+}
+
+static void Task_DebugWaitForQuestLogFade(u8 taskId)
+{
+    if (!gPaletteFade.active)
+        TryStartQuestLogPlayback(taskId);
+}
+
+static void ShowDebugEventList(u8 taskId, u8 scroll, u8 row);
+static void Task_DebugEventList(u8 taskId);
+static void Task_DebugEventDescription(u8 taskId);
+static void PreviewEvent_Switch(u16 *dest);
+static void PreviewEvent_Give(u16 *dest);
+static void PreviewEvent_Take(u16 *dest);
+static void PreviewEvent_Swap(u16 *dest);
+static void PreviewEvent_Cut(u16 *dest);
+static void PreviewEvent_Fly(u16 *dest);
+static void PreviewEvent_Surf(u16 *dest);
+static void PreviewEvent_Strength(u16 *dest);
+static void PreviewEvent_Flash(u16 *dest);
+static void PreviewEvent_RockSmash(u16 *dest);
+static void PreviewEvent_Waterfall(u16 *dest);
+static void PreviewEvent_Dive(u16 *dest);
+static void PreviewEvent_Dig(u16 *dest);
+static void PreviewEvent_SweetScent(u16 *dest);
+static void PreviewEvent_SoftBoiled(u16 *dest);
+static void PreviewEvent_Teleport(u16 *dest);
+static void PreviewEvent_MilkDrink(u16 *dest);
+static void PreviewEvent_UseHyperPotion(u16 *dest);
+static void PreviewEvent_UseMaxRepel(u16 *dest);
+static void PreviewEvent_UseMachBike(u16 *dest);
+static void PreviewEvent_UseEscapeRope(u16 *dest);
+static void PreviewEvent_UseTm02(u16 *dest);
+static void PreviewEvent_UseTm02Replace(u16 *dest);
+static void PreviewEvent_UseHm01(u16 *dest);
+static void PreviewEvent_UseHm01Replace(u16 *dest);
+static void PreviewEvent_GiveBag(u16 *dest);
+static void PreviewEvent_Heal(u16 *dest);
+static void PreviewEvent_Trade(u16 *dest);
+static void PreviewEvent_Single(u16 *dest);
+static void PreviewEvent_Double(u16 *dest);
+static void PreviewEvent_Multi(u16 *dest);
+static void PreviewEvent_Union(u16 *dest);
+static void PreviewEvent_Chat(u16 *dest);
+static void PreviewEvent_UnionTrade(u16 *dest);
+static void PreviewEvent_UnionBattle(u16 *dest);
+static void PreviewEvent_Box1(u16 *dest);
+static void PreviewEvent_Box2(u16 *dest);
+static void PreviewEvent_Box3(u16 *dest);
+static void PreviewEvent_Box4(u16 *dest);
+static void PreviewEvent_Box5(u16 *dest);
+static void PreviewEvent_Box6(u16 *dest);
+static void PreviewEvent_Box7(u16 *dest);
+static void PreviewEvent_Box8(u16 *dest);
+static void PreviewEvent_Box9(u16 *dest);
+static void PreviewEvent_Deposit(u16 *dest);
+static void PreviewEvent_Withdraw(u16 *dest);
+static void PreviewEvent_GivePC(u16 *dest);
+static void PreviewEvent_SwapPC(u16 *dest);
+static void PreviewEvent_Trainer(u16 *dest);
+static void PreviewEvent_Leader(u16 *dest);
+static void PreviewEvent_EliteFour(u16 *dest);
+static void PreviewEvent_Champion1(u16 *dest);
+static void PreviewEvent_Champion2(u16 *dest);
+static void PreviewEvent_Champion3(u16 *dest);
+static void PreviewEvent_Wild1(u16 *dest);
+static void PreviewEvent_Wild2(u16 *dest);
+static void PreviewEvent_Wild3(u16 *dest);
+static void PreviewEvent_Wild4(u16 *dest);
+static void PreviewEvent_Wild5(u16 *dest);
+static void PreviewEvent_Wild6(u16 *dest);
+static void PreviewEvent_Wild7(u16 *dest);
+static void PreviewEvent_Wild8(u16 *dest);
+static void PreviewEvent_Depart1(u16 *dest);
+static void PreviewEvent_Depart2(u16 *dest);
+static void PreviewEvent_Depart3(u16 *dest);
+static void PreviewEvent_Depart4(u16 *dest);
+static void PreviewEvent_Depart5(u16 *dest);
+static void PreviewEvent_Depart6(u16 *dest);
+static void PreviewEvent_Depart7(u16 *dest);
+static void PreviewEvent_Depart8(u16 *dest);
+static void PreviewEvent_Buy1(u16 *dest);
+static void PreviewEvent_Buy2(u16 *dest);
+static void PreviewEvent_Sell1(u16 *dest);
+static void PreviewEvent_Sell2(u16 *dest);
+static void PreviewEvent_Sell3(u16 *dest);
+
+static const u8 sText_QLParty[] = _("ポケモンリスト");
+static const u8 sText_QLSwap[] = _("こうかん");
+static const u8 sText_QLBag[] = _("バッグ");
+static const u8 sText_QLUseHyperPotion[] = _("つかう1");
+static const u8 sText_QLUseMaxRepel[] = _("つかう2");
+static const u8 sText_QLUseMachBike[] = _("つかう3");
+static const u8 sText_QLUseEscapeRope[] = _("つかう4");
+static const u8 sText_QLUseTm02[] = _("わざおぼえ1");
+static const u8 sText_QLUseTm02Replace[] = _("わざおぼえ2");
+static const u8 sText_QLUseHm01[] = _("わざおぼえ3");
+static const u8 sText_QLUseHm01Replace[] = _("わざおぼえ4");
+static const u8 sText_QLCenter[] = _("ポケモンセンター");
+static const u8 sText_QLHeal[] = _("かいふく");
+static const u8 sText_QLUnionRoom[] = _("ユニオンルーム");
+static const u8 sText_QLUnion[] = _("あいさつ");
+static const u8 sText_QLChat[] = _("チャット");
+static const u8 sText_QLUnionBattle[] = _("たいせん");
+static const u8 sText_QLBoxes[] = _("ボックス");
+static const u8 sText_QLBox1[] = _("いれかえ1");
+static const u8 sText_QLBox2[] = _("いれかえ2");
+static const u8 sText_QLBox3[] = _("いれかえ3");
+static const u8 sText_QLBox4[] = _("いどう1");
+static const u8 sText_QLBox5[] = _("いどう2");
+static const u8 sText_QLBox6[] = _("いどう3");
+static const u8 sText_QLBox7[] = _("いどう4");
+static const u8 sText_QLBox8[] = _("いどう5");
+static const u8 sText_QLBox9[] = _("いどう6");
+static const u8 sText_QLPC[] = _("パソコン");
+static const u8 sText_QLBattle[] = _("バトル");
+static const u8 sText_QLLeader[] = _("ジムリーダー");
+static const u8 sText_QLEliteFour[] = _("してんのう");
+static const u8 sText_QLChampion1[] = _("チャンプ1");
+static const u8 sText_QLChampion2[] = _("チャンプ2");
+static const u8 sText_QLChampion3[] = _("チャンプ3");
+static const u8 sText_QLTrainer[] = _("トレーナー");
+static const u8 sText_QLWild1[] = _("ポケモン1");
+static const u8 sText_QLWild2[] = _("ポケモン2");
+static const u8 sText_QLWild3[] = _("ポケモン3");
+static const u8 sText_QLWild4[] = _("ポケモン4");
+static const u8 sText_QLWild5[] = _("ポケモン5");
+static const u8 sText_QLWild6[] = _("ポケモン6");
+static const u8 sText_QLWild7[] = _("ポケモン7");
+static const u8 sText_QLWild8[] = _("ポケモン8");
+static const u8 sText_QLBuildings[] = _("たてもの");
+static const u8 sText_QLDepart1[] = _("たてもの1");
+static const u8 sText_QLDepart2[] = _("たてもの2");
+static const u8 sText_QLDepart3[] = _("たてもの3");
+static const u8 sText_QLDepart4[] = _("たてもの4");
+static const u8 sText_QLDepart5[] = _("たてもの5");
+static const u8 sText_QLDepart6[] = _("たてもの6");
+static const u8 sText_QLDepart7[] = _("たてもの7");
+static const u8 sText_QLDepart8[] = _("たてもの8");
+static const u8 sText_QLShop[] = _("ショップ");
+static const u8 sText_QLBuy1[] = _("かう1");
+static const u8 sText_QLBuy2[] = _("かう2");
+static const u8 sText_QLSell1[] = _("うる1");
+static const u8 sText_QLSell2[] = _("うる2");
+static const u8 sText_QLSell3[] = _("うる3");
+static const u8 sText_Momotaro[] = _("モモタロウ");
+static const u8 sText_Kintaro[] = _("キンタロウ");
+static const u8 sText_Kaguyahime[] = _("カグヤヒメ");
+
+static const struct ListMenuItem sDebugEvents[] =
+{
+    { sText_QLParty,                      LIST_HEADER },
+    { gText_Switch2,                      (u32)PreviewEvent_Switch },
+    { gOtherText_Give,                    (u32)PreviewEvent_Give },
+    { gText_Take,                         (u32)PreviewEvent_Take },
+    { sText_QLSwap,                       (u32)PreviewEvent_Swap },
+    { gMoveNames[MOVE_CUT],               (u32)PreviewEvent_Cut },
+    { gMoveNames[MOVE_FLY],               (u32)PreviewEvent_Fly },
+    { gMoveNames[MOVE_SURF],              (u32)PreviewEvent_Surf },
+    { gMoveNames[MOVE_STRENGTH],          (u32)PreviewEvent_Strength },
+    { gMoveNames[MOVE_FLASH],             (u32)PreviewEvent_Flash },
+    { gMoveNames[MOVE_ROCK_SMASH],        (u32)PreviewEvent_RockSmash },
+    { gMoveNames[MOVE_WATERFALL],         (u32)PreviewEvent_Waterfall },
+    { gMoveNames[MOVE_DIVE],              (u32)PreviewEvent_Dive },
+    { gMoveNames[MOVE_DIG],               (u32)PreviewEvent_Dig },
+    { gMoveNames[MOVE_SWEET_SCENT],       (u32)PreviewEvent_SweetScent },
+    { gMoveNames[MOVE_SOFT_BOILED],       (u32)PreviewEvent_SoftBoiled },
+    { gMoveNames[MOVE_TELEPORT],          (u32)PreviewEvent_Teleport },
+    { gMoveNames[MOVE_MILK_DRINK],        (u32)PreviewEvent_MilkDrink },
+    { sText_QLBag,                        LIST_HEADER },
+    { sText_QLUseHyperPotion,             (u32)PreviewEvent_UseHyperPotion },
+    { sText_QLUseMaxRepel,                (u32)PreviewEvent_UseMaxRepel },
+    { sText_QLUseMachBike,                (u32)PreviewEvent_UseMachBike },
+    { sText_QLUseEscapeRope,              (u32)PreviewEvent_UseEscapeRope },
+    { sText_QLUseTm02,                    (u32)PreviewEvent_UseTm02 },
+    { sText_QLUseTm02Replace,             (u32)PreviewEvent_UseTm02Replace },
+    { sText_QLUseHm01,                    (u32)PreviewEvent_UseHm01 },
+    { sText_QLUseHm01Replace,             (u32)PreviewEvent_UseHm01Replace },
+    { gOtherText_Give,                    (u32)PreviewEvent_GiveBag },
+    { sText_QLCenter,                     LIST_HEADER },
+    { sText_QLHeal,                       (u32)PreviewEvent_Heal },
+    { sText_QLSwap,                       (u32)PreviewEvent_Trade },
+    { gText_SingleBattle,                 (u32)PreviewEvent_Single },
+    { gText_DoubleBattle,                 (u32)PreviewEvent_Double },
+    { gText_MultiBattle,                  (u32)PreviewEvent_Multi },
+    { sText_QLUnionRoom,                  LIST_HEADER },
+    { sText_QLUnion,                      (u32)PreviewEvent_Union },
+    { sText_QLChat,                       (u32)PreviewEvent_Chat },
+    { sText_QLSwap,                       (u32)PreviewEvent_UnionTrade },
+    { sText_QLUnionBattle,                (u32)PreviewEvent_UnionBattle },
+    { sText_QLBoxes,                      LIST_HEADER },
+    { sText_QLBox1,                       (u32)PreviewEvent_Box1 },
+    { sText_QLBox2,                       (u32)PreviewEvent_Box2 },
+    { sText_QLBox3,                       (u32)PreviewEvent_Box3 },
+    { sText_QLBox4,                       (u32)PreviewEvent_Box4 },
+    { sText_QLBox5,                       (u32)PreviewEvent_Box5 },
+    { sText_QLBox6,                       (u32)PreviewEvent_Box6 },
+    { sText_QLBox7,                       (u32)PreviewEvent_Box7 },
+    { sText_QLBox8,                       (u32)PreviewEvent_Box8 },
+    { sText_QLBox9,                       (u32)PreviewEvent_Box9 },
+    { sText_QLPC,                         LIST_HEADER },
+    { gText_Store,                        (u32)PreviewEvent_Deposit },
+    { gText_Withdraw,                     (u32)PreviewEvent_Withdraw },
+    { gOtherText_Give,                    (u32)PreviewEvent_GivePC },
+    { sText_QLSwap,                       (u32)PreviewEvent_SwapPC },
+    { sText_QLBattle,                     LIST_HEADER },
+    { sText_QLTrainer,                    (u32)PreviewEvent_Trainer },
+    { sText_QLLeader,                     (u32)PreviewEvent_Leader },
+    { sText_QLEliteFour,                  (u32)PreviewEvent_EliteFour },
+    { sText_QLChampion1,                  (u32)PreviewEvent_Champion1 },
+    { sText_QLChampion2,                  (u32)PreviewEvent_Champion2 },
+    { sText_QLChampion3,                  (u32)PreviewEvent_Champion3 },
+    { sText_QLWild1,                      (u32)PreviewEvent_Wild1 },
+    { sText_QLWild2,                      (u32)PreviewEvent_Wild2 },
+    { sText_QLWild3,                      (u32)PreviewEvent_Wild3 },
+    { sText_QLWild4,                      (u32)PreviewEvent_Wild4 },
+    { sText_QLWild5,                      (u32)PreviewEvent_Wild5 },
+    { sText_QLWild6,                      (u32)PreviewEvent_Wild6 },
+    { sText_QLWild7,                      (u32)PreviewEvent_Wild7 },
+    { sText_QLWild8,                      (u32)PreviewEvent_Wild8 },
+    { sText_QLBuildings,                  LIST_HEADER },
+    { sText_QLDepart1,                    (u32)PreviewEvent_Depart1 },
+    { sText_QLDepart2,                    (u32)PreviewEvent_Depart2 },
+    { sText_QLDepart3,                    (u32)PreviewEvent_Depart3 },
+    { sText_QLDepart4,                    (u32)PreviewEvent_Depart4 },
+    { sText_QLDepart5,                    (u32)PreviewEvent_Depart5 },
+    { sText_QLDepart6,                    (u32)PreviewEvent_Depart6 },
+    { sText_QLDepart7,                    (u32)PreviewEvent_Depart7 },
+    { sText_QLDepart8,                    (u32)PreviewEvent_Depart8 },
+    { sText_QLShop,                       LIST_HEADER },
+    { sText_QLBuy1,                       (u32)PreviewEvent_Buy1 },
+    { sText_QLBuy2,                       (u32)PreviewEvent_Buy2 },
+    { sText_QLSell1,                      (u32)PreviewEvent_Sell1 },
+    { sText_QLSell2,                      (u32)PreviewEvent_Sell2 },
+    { sText_QLSell3,                      (u32)PreviewEvent_Sell3 },
+};
+
+static const struct ListMenuTemplate sDebugEventListTemplate =
+{
+    .items = sDebugEvents,
+    .totalItems = ARRAY_COUNT(sDebugEvents),
+    .maxShowed = 9,
+    .header_X = 2,
+    .item_X = 12,
+    .cursor_X = 2,
+    .upText_Y = 10,
+    .cursorPal = 1,
+    .fillValue = 2,
+    .cursorShadowPal = 3,
+    .itemVerticalPadding = 2,
+    .scrollMultiple = LIST_MULTIPLE_SCROLL_DPAD,
+    .fontId = FONT_NORMAL,
+};
+
+static const struct WindowTemplate sDebugEventListWindow = { 0, 0, 1, 11, 18, 15, 8 };
+static const struct WindowTemplate sDebugDescriptionWindow = { 0, 0, 14, DESC_WIN_WIDTH, DESC_WIN_HEIGHT, 15, 206 };
+
+#define tWindowId data[0]
+#define tListTaskId data[1]
+#define tScroll data[2]
+#define tRow data[3]
+
+void DebugMenu_QuestLog(void)
+{
+    LoadPalette(GetTextWindowPalette(4), BG_PLTT_ID(15), PLTT_SIZE_4BPP);
+    ShowDebugEventList(CreateTask(Task_DebugEventList, 0), 0, 1);
+}
+
+static void ShowDebugEventList(u8 taskId, u8 scroll, u8 row)
+{
+    s16 *data = gTasks[taskId].data;
+
+    tWindowId = AddWindow(&sDebugEventListWindow);
+    gMultiuseListMenuTemplate = sDebugEventListTemplate;
+    gMultiuseListMenuTemplate.windowId = tWindowId;
+    tListTaskId = ListMenuInit(&gMultiuseListMenuTemplate, scroll, row);
+    CopyWindowToVram(tWindowId, COPYWIN_FULL);
+    PutWindowTilemap(tWindowId);
+}
+
+static void Task_DebugEventList(u8 taskId)
+{
+    s16 *data = gTasks[taskId].data;
+    s32 input = ListMenu_ProcessInput(tListTaskId);
+    u16 *dest;
+    u8 numLines;
+    u16 i;
+
+    switch (input)
+    {
+    case LIST_NOTHING_CHOSEN:
+        break;
+    case LIST_CANCEL:
+        DestroyListMenuTask(tListTaskId, NULL, NULL);
+        ClearWindowTilemap(tWindowId);
+        CopyWindowToVram(tWindowId, COPYWIN_MAP);
+        RemoveWindow(tWindowId);
+        ClearPlayerHeldMovementAndUnfreezeObjectEvents();
+        UnlockPlayerFieldControls();
+        DestroyTask(taskId);
+        break;
+    default:
+        dest = AllocZeroed(64);
+        ((void (*)(u16 *))input)(dest);
+        Free(dest);
+        DestroyListMenuTask(tListTaskId, (u16 *)&tScroll, (u16 *)&tRow);
+        ClearWindowTilemap(tWindowId);
+        RemoveWindow(tWindowId);
+        tWindowId = AddWindow(&sDebugDescriptionWindow);
+        PutWindowTilemap(tWindowId);
+        CopyWindowToVram(tWindowId, COPYWIN_MAP);
+        numLines = 0;
+        for (i = 0; i < 256 && gStringVar4[i] != EOS; i++)
+        {
+            if (gStringVar4[i] == CHAR_NEWLINE)
+                numLines++;
+        }
+        CopyDescriptionWindowTiles(tWindowId);
+        AddTextPrinterParameterized4(tWindowId, FONT_NORMAL, 8, sQuestLogTextLineYCoords[numLines], 1, 2, sTextColors, 0, gStringVar4);
+        gTasks[taskId].func = Task_DebugEventDescription;
+        break;
+    }
+}
+
+static void Task_DebugEventDescription(u8 taskId)
+{
+    s16 *data = gTasks[taskId].data;
+
+    if (JOY_NEW(A_BUTTON | B_BUTTON))
+    {
+        ClearWindowTilemap(tWindowId);
+        RemoveWindow(tWindowId);
+        ShowDebugEventList(taskId, tScroll, tRow);
+        gTasks[taskId].func = Task_DebugEventList;
+    }
+}
+
+#undef tWindowId
+#undef tListTaskId
+#undef tScroll
+#undef tRow
+
+static void PreviewItem(u16 *dest, u16 eventId, u16 species, u16 itemId, u16 otherItem, u16 param)
+{
+    struct QuestLogEvent_Item *data = AllocZeroed(sizeof(*data));
+
+    data->species = species;
+    data->itemId = itemId;
+    data->unused = otherItem;
+    data->itemParam = param;
+    Debug_PreviewQuestLogEvent(eventId, dest, data);
+    Free(data);
+}
+
+static void PreviewFieldMove(u16 *dest, u8 fieldMove, u8 mapSec)
+{
+    struct QuestLogEvent_FieldMove *data = AllocZeroed(sizeof(*data));
+
+    data->species = SPECIES_BULBASAUR;
+    data->fieldMove = fieldMove;
+    data->mapSec = mapSec;
+    Debug_PreviewQuestLogEvent(QL_EVENT_USED_FIELD_MOVE, dest, data);
+    Free(data);
+}
+
+static void PreviewTrade(u16 *dest, u16 eventId)
+{
+    struct QuestLogEvent_Traded *data = AllocZeroed(sizeof(*data));
+
+    data->speciesSent = SPECIES_VENUSAUR;
+    data->speciesReceived = SPECIES_CHARIZARD;
+    memcpy(data->partnerName, sText_Momotaro, PLAYER_NAME_LENGTH);
+    Debug_PreviewQuestLogEvent(eventId, dest, data);
+    Free(data);
+}
+
+static void PreviewLinkBattle(u16 *dest, u16 eventId)
+{
+    struct QuestLogEvent_LinkBattle *data = AllocZeroed(sizeof(*data));
+
+    data->outcome = 0;
+    memcpy(data->playerNames[0], sText_Momotaro, PLAYER_NAME_LENGTH);
+    memcpy(data->playerNames[1], sText_Kintaro, PLAYER_NAME_LENGTH);
+    memcpy(data->playerNames[2], sText_Kaguyahime, PLAYER_NAME_LENGTH);
+    Debug_PreviewQuestLogEvent(eventId, dest, data);
+    Free(data);
+}
+
+static void PreviewBox(u16 *dest, u16 eventId, u16 species1, u16 species2, u8 box1, u8 box2)
+{
+    struct QuestLogEvent_MovedBoxMon *data = AllocZeroed(sizeof(*data));
+
+    data->species1 = species1;
+    data->species2 = species2;
+    data->box1 = box1;
+    data->box2 = box2;
+    Debug_PreviewQuestLogEvent(eventId, dest, data);
+    Free(data);
+}
+
+static void PreviewTrainer(u16 *dest, u16 eventId, u16 trainerId, u8 mapSec)
+{
+    struct QuestLogEvent_TrainerBattle *data = AllocZeroed(sizeof(*data));
+
+    data->trainerId = trainerId;
+    data->speciesOpponent = SPECIES_VENUSAUR;
+    data->speciesPlayer = SPECIES_CHARIZARD;
+    data->hpFractionId = 1;
+    data->mapSec = mapSec;
+    Debug_PreviewQuestLogEvent(eventId, dest, data);
+    Free(data);
+}
+
+static void PreviewChampion(u16 *dest, u8 counter)
+{
+    struct QuestLogEvent_TrainerBattle *data = AllocZeroed(sizeof(*data));
+
+    data->speciesOpponent = SPECIES_VENUSAUR;
+    data->speciesPlayer = SPECIES_CHARIZARD;
+    data->hpFractionId = 0;
+    Debug_PreviewChampionBattle(counter, dest, data);
+    Free(data);
+}
+
+static void PreviewWild(u16 *dest, u8 caught, u8 defeated)
+{
+    struct QuestLogEvent_WildBattle *data = AllocZeroed(sizeof(*data));
+
+    data->defeatedSpecies = SPECIES_VENUSAUR;
+    data->caughtSpecies = SPECIES_CHARIZARD;
+    data->mapSec = MAPSEC_ROUTE_20;
+    Debug_PreviewWildBattle(dest, data, caught, defeated);
+    Free(data);
+}
+
+static void PreviewDeparted(u16 *dest, u8 mapSec, u8 locationId)
+{
+    struct QuestLogEvent_Departed *data = AllocZeroed(sizeof(*data));
+
+    data->mapSec = mapSec;
+    data->locationId = locationId;
+    Debug_PreviewQuestLogEvent(QL_EVENT_DEPARTED, dest, data);
+    Free(data);
+}
+
+static void PreviewShop(u16 *dest, u16 eventId, u16 quantity, bool8 multiple)
+{
+    struct QuestLogEvent_Shop *data = AllocZeroed(sizeof(*data));
+
+    data->totalMoney = 999999;
+    data->lastItemId = ITEM_HYPER_POTION;
+    data->itemQuantity = quantity;
+    data->mapSec = MAPSEC_INDIGO_PLATEAU;
+    data->hasMultipleTransactions = multiple;
+    Debug_PreviewQuestLogEvent(eventId, dest, data);
+    Free(data);
+}
+
+static void PreviewEvent_Switch(u16 *dest)
+{
+    struct QuestLogEvent_SwitchedPartyOrder *data = AllocZeroed(sizeof(*data));
+
+    data->species1 = SPECIES_VENUSAUR;
+    data->species2 = SPECIES_CHARIZARD;
+    Debug_PreviewQuestLogEvent(QL_EVENT_SWITCHED_PARTY_ORDER, dest, data);
+    Free(data);
+}
+
+static void PreviewEvent_Give(u16 *dest)
+{
+    PreviewItem(dest, QL_EVENT_GAVE_HELD_ITEM, SPECIES_BULBASAUR, ITEM_POKE_BALL, ITEM_NONE, 0xFFFF);
+}
+
+static void PreviewEvent_Take(u16 *dest)
+{
+    PreviewItem(dest, QL_EVENT_TOOK_HELD_ITEM, SPECIES_BULBASAUR, ITEM_POKE_BALL, ITEM_NONE, 0xFFFF);
+}
+
+static void PreviewEvent_Swap(u16 *dest)
+{
+    PreviewItem(dest, QL_EVENT_SWAPPED_HELD_ITEM, SPECIES_BULBASAUR, ITEM_POKE_BALL, ITEM_PP_MAX, 0xFFFF);
+}
+
+static void PreviewEvent_Cut(u16 *dest)
+{
+    PreviewFieldMove(dest, FIELD_MOVE_CUT, 0);
+}
+
+static void PreviewEvent_Fly(u16 *dest)
+{
+    PreviewFieldMove(dest, FIELD_MOVE_FLY, MAPSEC_INDIGO_PLATEAU);
+}
+
+static void PreviewEvent_Surf(u16 *dest)
+{
+    PreviewFieldMove(dest, FIELD_MOVE_SURF, 0);
+}
+
+static void PreviewEvent_Strength(u16 *dest)
+{
+    PreviewFieldMove(dest, FIELD_MOVE_STRENGTH, 0);
+}
+
+static void PreviewEvent_Flash(u16 *dest)
+{
+    PreviewFieldMove(dest, FIELD_MOVE_FLASH, 0);
+}
+
+static void PreviewEvent_RockSmash(u16 *dest)
+{
+    PreviewFieldMove(dest, FIELD_MOVE_ROCK_SMASH, 0);
+}
+
+static void PreviewEvent_Waterfall(u16 *dest)
+{
+    PreviewFieldMove(dest, FIELD_MOVE_WATERFALL, 0);
+}
+
+static void PreviewEvent_Dive(u16 *dest)
+{
+    // The Dive entry previews Dig, just like the following entry.
+    PreviewFieldMove(dest, FIELD_MOVE_DIG, MAPSEC_INDIGO_PLATEAU);
+}
+
+static void PreviewEvent_Dig(u16 *dest)
+{
+    PreviewFieldMove(dest, FIELD_MOVE_DIG, MAPSEC_INDIGO_PLATEAU);
+}
+
+static void PreviewEvent_SweetScent(u16 *dest)
+{
+    PreviewFieldMove(dest, FIELD_MOVE_SWEET_SCENT, 0);
+}
+
+static void PreviewEvent_SoftBoiled(u16 *dest)
+{
+    PreviewFieldMove(dest, FIELD_MOVE_SOFT_BOILED, 0);
+}
+
+static void PreviewEvent_Teleport(u16 *dest)
+{
+    PreviewFieldMove(dest, FIELD_MOVE_TELEPORT, MAPSEC_INDIGO_PLATEAU);
+}
+
+static void PreviewEvent_MilkDrink(u16 *dest)
+{
+    PreviewFieldMove(dest, FIELD_MOVE_MILK_DRINK, 0);
+}
+
+static void PreviewEvent_UseHyperPotion(u16 *dest)
+{
+    PreviewItem(dest, QL_EVENT_USED_ITEM, SPECIES_BULBASAUR, ITEM_HYPER_POTION, ITEM_NONE, 0xFFFF);
+}
+
+static void PreviewEvent_UseMaxRepel(u16 *dest)
+{
+    PreviewItem(dest, QL_EVENT_USED_ITEM, 0xFFFF, ITEM_MAX_REPEL, ITEM_NONE, 0xFFFF);
+}
+
+static void PreviewEvent_UseMachBike(u16 *dest)
+{
+    PreviewItem(dest, QL_EVENT_USED_ITEM, 0xFFFF, ITEM_MACH_BIKE, ITEM_NONE, 0xFFFF);
+}
+
+static void PreviewEvent_UseEscapeRope(u16 *dest)
+{
+    PreviewItem(dest, QL_EVENT_USED_ITEM, 0xFFFF, ITEM_ESCAPE_ROPE, ITEM_NONE, MAPSEC_INDIGO_PLATEAU);
+}
+
+static void PreviewEvent_UseTm02(u16 *dest)
+{
+    PreviewItem(dest, QL_EVENT_USED_ITEM, SPECIES_BULBASAUR, ITEM_TM02, ITEM_NONE, 0xFFFF);
+}
+
+static void PreviewEvent_UseTm02Replace(u16 *dest)
+{
+    PreviewItem(dest, QL_EVENT_USED_ITEM, SPECIES_BULBASAUR, ITEM_TM02, ITEM_NONE, MOVE_BULLET_SEED);
+}
+
+static void PreviewEvent_UseHm01(u16 *dest)
+{
+    PreviewItem(dest, QL_EVENT_USED_ITEM, SPECIES_BULBASAUR, ITEM_HM01, ITEM_NONE, 0xFFFF);
+}
+
+static void PreviewEvent_UseHm01Replace(u16 *dest)
+{
+    PreviewItem(dest, QL_EVENT_USED_ITEM, SPECIES_BULBASAUR, ITEM_HM01, ITEM_NONE, MOVE_BULLET_SEED);
+}
+
+static void PreviewEvent_GiveBag(u16 *dest)
+{
+    PreviewItem(dest, QL_EVENT_GAVE_HELD_ITEM_BAG, SPECIES_BULBASAUR, ITEM_POKE_BALL, ITEM_NONE, 0xFFFF);
+}
+
+static void PreviewEvent_Heal(u16 *dest)
+{
+    void *data = AllocZeroed(32);
+
+    Debug_PreviewQuestLogEvent(QL_EVENT_USED_PKMN_CENTER, dest, data);
+    Free(data);
+}
+
+static void PreviewEvent_Trade(u16 *dest)
+{
+    PreviewTrade(dest, QL_EVENT_LINK_TRADED);
+}
+
+static void PreviewEvent_Single(u16 *dest)
+{
+    PreviewLinkBattle(dest, QL_EVENT_LINK_BATTLED_SINGLE);
+}
+
+static void PreviewEvent_Double(u16 *dest)
+{
+    PreviewLinkBattle(dest, QL_EVENT_LINK_BATTLED_DOUBLE);
+}
+
+static void PreviewEvent_Multi(u16 *dest)
+{
+    PreviewLinkBattle(dest, QL_EVENT_LINK_BATTLED_MULTI);
+}
+
+static void PreviewEvent_Union(u16 *dest)
+{
+    void *data = AllocZeroed(32);
+
+    Debug_PreviewQuestLogEvent(QL_EVENT_USED_UNION_ROOM, dest, data);
+    Free(data);
+}
+
+static void PreviewEvent_Chat(u16 *dest)
+{
+    void *data = AllocZeroed(32);
+
+    Debug_PreviewQuestLogEvent(QL_EVENT_USED_UNION_ROOM_CHAT, dest, data);
+    Free(data);
+}
+
+static void PreviewEvent_UnionTrade(u16 *dest)
+{
+    PreviewTrade(dest, QL_EVENT_LINK_TRADED_UNION);
+}
+
+static void PreviewEvent_UnionBattle(u16 *dest)
+{
+    PreviewLinkBattle(dest, QL_EVENT_LINK_BATTLED_UNION);
+}
+
+static void PreviewEvent_Box1(u16 *dest)
+{
+    PreviewBox(dest, QL_EVENT_SWITCHED_MONS_BETWEEN_BOXES, SPECIES_VENUSAUR, SPECIES_CHARIZARD, 0, 1);
+}
+
+static void PreviewEvent_Box2(u16 *dest)
+{
+    PreviewBox(dest, QL_EVENT_SWITCHED_MONS_WITHIN_BOX, SPECIES_VENUSAUR, SPECIES_CHARIZARD, 0, 0);
+}
+
+static void PreviewEvent_Box3(u16 *dest)
+{
+    PreviewBox(dest, QL_EVENT_SWITCHED_PARTY_MON_FOR_PC_MON, SPECIES_VENUSAUR, SPECIES_CHARIZARD, 0, 0);
+}
+
+static void PreviewEvent_Box4(u16 *dest)
+{
+    PreviewBox(dest, QL_EVENT_MOVED_MON_BETWEEN_BOXES, SPECIES_VENUSAUR, SPECIES_NONE, 0, 1);
+}
+
+static void PreviewEvent_Box5(u16 *dest)
+{
+    PreviewBox(dest, QL_EVENT_MOVED_MON_WITHIN_BOX, SPECIES_VENUSAUR, SPECIES_NONE, 0, 0);
+}
+
+static void PreviewEvent_Box6(u16 *dest)
+{
+    PreviewBox(dest, QL_EVENT_WITHDREW_MON_PC, SPECIES_VENUSAUR, SPECIES_NONE, 0, 0);
+}
+
+static void PreviewEvent_Box7(u16 *dest)
+{
+    PreviewBox(dest, QL_EVENT_DEPOSITED_MON_PC, SPECIES_VENUSAUR, SPECIES_NONE, 0, 0);
+}
+
+static void PreviewEvent_Box8(u16 *dest)
+{
+    PreviewBox(dest, QL_EVENT_SWITCHED_MULTIPLE_MONS, SPECIES_VENUSAUR, SPECIES_CHARIZARD, 0, 0);
+}
+
+static void PreviewEvent_Box9(u16 *dest)
+{
+    PreviewBox(dest, QL_EVENT_SWITCHED_MULTIPLE_MONS, SPECIES_VENUSAUR, SPECIES_CHARIZARD, 0, 1);
+}
+
+static void PreviewEvent_Deposit(u16 *dest)
+{
+    PreviewItem(dest, QL_EVENT_DEPOSITED_ITEM_PC, SPECIES_NONE, ITEM_HYPER_POTION, ITEM_NONE, 0xFFFF);
+}
+
+static void PreviewEvent_Withdraw(u16 *dest)
+{
+    PreviewItem(dest, QL_EVENT_WITHDREW_ITEM_PC, SPECIES_NONE, ITEM_HYPER_POTION, ITEM_NONE, 0xFFFF);
+}
+
+static void PreviewEvent_GivePC(u16 *dest)
+{
+    PreviewItem(dest, QL_EVENT_GAVE_HELD_ITEM_PC, SPECIES_BULBASAUR, ITEM_HYPER_POTION, ITEM_NONE, 0xFFFF);
+}
+
+static void PreviewEvent_SwapPC(u16 *dest)
+{
+    PreviewItem(dest, QL_EVENT_SWAPPED_HELD_ITEM_PC, SPECIES_BULBASAUR, ITEM_HYPER_POTION, ITEM_PP_MAX, 0xFFFF);
+}
+
+static void PreviewEvent_Trainer(u16 *dest)
+{
+    PreviewTrainer(dest, QL_EVENT_DEFEATED_TRAINER, TRAINER_COOLTRAINER_JULIE, MAPSEC_ROUTE_20);
+}
+
+static void PreviewEvent_Leader(u16 *dest)
+{
+    PreviewTrainer(dest, QL_EVENT_DEFEATED_GYM_LEADER, TRAINER_LEADER_SABRINA, MAPSEC_SAFFRON_CITY);
+}
+
+static void PreviewEvent_EliteFour(u16 *dest)
+{
+    PreviewTrainer(dest, QL_EVENT_DEFEATED_E4_MEMBER, TRAINER_ELITE_FOUR_LANCE, MAPSEC_PALLET_TOWN);
+}
+
+static void PreviewEvent_Champion1(u16 *dest)
+{
+    PreviewChampion(dest, 0);
+}
+
+static void PreviewEvent_Champion2(u16 *dest)
+{
+    PreviewChampion(dest, 1);
+}
+
+static void PreviewEvent_Champion3(u16 *dest)
+{
+    PreviewChampion(dest, 2);
+}
+
+static void PreviewEvent_Wild1(u16 *dest)
+{
+    PreviewWild(dest, 1, 0);
+}
+
+static void PreviewEvent_Wild2(u16 *dest)
+{
+    PreviewWild(dest, 255, 0);
+}
+
+static void PreviewEvent_Wild3(u16 *dest)
+{
+    PreviewWild(dest, 0, 1);
+}
+
+static void PreviewEvent_Wild4(u16 *dest)
+{
+    PreviewWild(dest, 0, 255);
+}
+
+static void PreviewEvent_Wild5(u16 *dest)
+{
+    PreviewWild(dest, 1, 1);
+}
+
+static void PreviewEvent_Wild6(u16 *dest)
+{
+    PreviewWild(dest, 255, 1);
+}
+
+static void PreviewEvent_Wild7(u16 *dest)
+{
+    PreviewWild(dest, 1, 255);
+}
+
+static void PreviewEvent_Wild8(u16 *dest)
+{
+    PreviewWild(dest, 255, 255);
+}
+
+static void PreviewEvent_Depart1(u16 *dest)
+{
+    PreviewDeparted(dest, MAPSEC_LAVENDER_TOWN, QL_LOCATION_PKMN_TOWER);
+}
+
+static void PreviewEvent_Depart2(u16 *dest)
+{
+    PreviewDeparted(dest, MAPSEC_PEWTER_CITY, QL_LOCATION_VIRIDIAN_FOREST_1);
+}
+
+static void PreviewEvent_Depart3(u16 *dest)
+{
+    PreviewDeparted(dest, MAPSEC_CELADON_CITY, QL_LOCATION_CELADON_DEPT_STORE);
+}
+
+static void PreviewEvent_Depart4(u16 *dest)
+{
+    PreviewDeparted(dest, MAPSEC_PALLET_TOWN, QL_LOCATION_HOME);
+}
+
+static void PreviewEvent_Depart5(u16 *dest)
+{
+    PreviewDeparted(dest, MAPSEC_PALLET_TOWN, QL_LOCATION_OAKS_LAB);
+}
+
+static void PreviewEvent_Depart6(u16 *dest)
+{
+    PreviewDeparted(dest, MAPSEC_SAFFRON_CITY, QL_LOCATION_WARDENS_HOME);
+}
+
+static void PreviewEvent_Depart7(u16 *dest)
+{
+    PreviewDeparted(dest, MAPSEC_FUCHSIA_CITY, QL_LOCATION_CELADON_RESTAURANT);
+}
+
+static void PreviewEvent_Depart8(u16 *dest)
+{
+    PreviewDeparted(dest, MAPSEC_ROUTE_23, QL_LOCATION_PKMN_MANSION);
+}
+
+static void PreviewEvent_Buy1(u16 *dest)
+{
+    PreviewShop(dest, QL_EVENT_BOUGHT_ITEM, 1, FALSE);
+}
+
+static void PreviewEvent_Buy2(u16 *dest)
+{
+    PreviewShop(dest, QL_EVENT_BOUGHT_ITEM, 999, TRUE);
+}
+
+static void PreviewEvent_Sell1(u16 *dest)
+{
+    PreviewShop(dest, QL_EVENT_SOLD_ITEM, 1, FALSE);
+}
+
+static void PreviewEvent_Sell2(u16 *dest)
+{
+    PreviewShop(dest, QL_EVENT_SOLD_ITEM, 999, FALSE);
+}
+
+static void PreviewEvent_Sell3(u16 *dest)
+{
+    PreviewShop(dest, QL_EVENT_SOLD_ITEM, 999, TRUE);
+}
+#endif
 
 void QL_UpdateObject(struct Sprite *sprite)
 {

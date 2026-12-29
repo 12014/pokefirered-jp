@@ -17,6 +17,18 @@
 #include "constants/moves.h"
 #include "constants/songs.h"
 
+#if DEBUG
+#include "battle_controllers.h"
+#include "battle_script_commands.h"
+#include "menu.h"
+
+void HandleInputChooseAction(void);
+static void DrawDebugBattleItemMenu(u8 windowId);
+static void Task_DebugBattleItemMenu(u8 taskId);
+static void ShowDebugBattleItemCursor(u8 pos);
+static void HideDebugBattleItemCursor(u8 pos);
+#endif
+
 static bool8 ShouldAnimBeDoneRegardlessOfSubsitute(u8 animId);
 static void Task_ClearBitWhenBattleTableAnimDone(u8 taskId);
 static void Task_ClearBitWhenSpecialAnimDone(u8 taskId);
@@ -127,6 +139,147 @@ void FreeBattleSpritesData(void)
         FREE_AND_SET_NULL(gBattleSpritesDataPtr);
     }
 }
+
+#if DEBUG
+#define BATTLE_ITEM_DATA __attribute__((section("battle_item_data")))
+
+static BATTLE_ITEM_DATA const struct WindowTemplate sDebugBattleItemWindow =
+{
+    .bg = 0,
+    .tilemapLeft = 1,
+    .tilemapTop = 21,
+    .width = 14,
+    .height = 12,
+    .paletteNum = 5,
+    .baseBlock = 0x300,
+};
+
+static BATTLE_ITEM_DATA const u8 sDebugBattleItemNamesOn[][12] =
+{
+    _("ひかりのこな　オン"),
+    _("せんせいのツメ　オン"),
+    _("おうじゃのしるし　オン"),
+    _("きあいのはちまき　オン"),
+    _("ピントレンズ　オン"),
+    _("のんきのおこう　オン"),
+};
+
+static BATTLE_ITEM_DATA const u8 sDebugBattleItemNamesOff[][12] =
+{
+    _("ひかりのこな　オフ"),
+    _("せんせいのツメ　オフ"),
+    _("おうじゃのしるし　オフ"),
+    _("きあいのはちまき　オフ"),
+    _("ピントレンズ　オフ"),
+    _("のんきのおこう　オフ"),
+};
+
+static BATTLE_ITEM_DATA const u32 sDebugBattleItemFlags[] =
+{
+    BATTLE_DEBUG_FORCE_BRIGHT_POWDER,
+    BATTLE_DEBUG_FORCE_QUICK_CLAW,
+    BATTLE_DEBUG_FORCE_KINGS_ROCK,
+    BATTLE_DEBUG_FORCE_FOCUS_BAND,
+    BATTLE_DEBUG_FORCE_CRITICAL,
+    BATTLE_DEBUG_FORCE_LAX_INCENSE,
+};
+
+static BATTLE_ITEM_DATA const u8 sDebugBattleItemColors[] = {14, 13, 15};
+
+#undef BATTLE_ITEM_DATA
+
+#define tWindowId  data[0]
+#define tCursorPos data[1]
+#define tBattler   data[2]
+
+void OpenDebugBattleItemMenu(void)
+{
+    u8 taskId = CreateTask(Task_DebugBattleItemMenu, 0);
+    u16 windowId = AddWindow(&sDebugBattleItemWindow);
+
+    HandleBattleWindow(0, 20, 15, 33, 0);
+    CopyBgTilemapBufferToVram(0);
+    DrawDebugBattleItemMenu(windowId);
+    gTasks[taskId].tWindowId = windowId;
+    gTasks[taskId].tCursorPos = 0;
+    gTasks[taskId].tBattler = gActiveBattler;
+    ShowDebugBattleItemCursor(0);
+    gBattlerControllerFuncs[gActiveBattler] = BattleControllerDummy;
+}
+
+static void DrawDebugBattleItemMenu(u8 windowId)
+{
+    s32 i;
+
+    FillWindowPixelBuffer(windowId, PIXEL_FILL(14));
+    for (i = 0; i < (s32)ARRAY_COUNT(sDebugBattleItemFlags); i++)
+    {
+        if (gDebugBattleFlags & sDebugBattleItemFlags[i])
+            AddTextPrinterParameterized3(windowId, FONT_NORMAL_COPY_1, 10, i * 16 + 2, sDebugBattleItemColors, 0, sDebugBattleItemNamesOn[i]);
+        else
+            AddTextPrinterParameterized3(windowId, FONT_NORMAL_COPY_1, 10, i * 16 + 2, sDebugBattleItemColors, 0, sDebugBattleItemNamesOff[i]);
+    }
+    PutWindowTilemap(windowId);
+    CopyWindowToVram(windowId, COPYWIN_FULL);
+}
+
+static void Task_DebugBattleItemMenu(u8 taskId)
+{
+    if (JOY_NEW(DPAD_UP) && gTasks[taskId].tCursorPos > 0)
+    {
+        PlaySE(SE_SELECT);
+        HideDebugBattleItemCursor(gTasks[taskId].tCursorPos);
+        gTasks[taskId].tCursorPos--;
+        ShowDebugBattleItemCursor(gTasks[taskId].tCursorPos);
+    }
+    if (JOY_NEW(DPAD_DOWN) && gTasks[taskId].tCursorPos < (s32)ARRAY_COUNT(sDebugBattleItemFlags) - 1)
+    {
+        PlaySE(SE_SELECT);
+        HideDebugBattleItemCursor(gTasks[taskId].tCursorPos);
+        gTasks[taskId].tCursorPos++;
+        ShowDebugBattleItemCursor(gTasks[taskId].tCursorPos);
+    }
+    if (JOY_NEW(A_BUTTON))
+    {
+        PlaySE(SE_SELECT);
+        gDebugBattleFlags ^= sDebugBattleItemFlags[gTasks[taskId].tCursorPos];
+        DrawDebugBattleItemMenu(gTasks[taskId].tWindowId);
+        ShowDebugBattleItemCursor(gTasks[taskId].tCursorPos);
+    }
+    if (JOY_NEW(START_BUTTON))
+    {
+        HandleBattleWindow(0, 20, 15, 33, WINDOW_CLEAR);
+        CopyBgTilemapBufferToVram(0);
+        RemoveWindow(gTasks[taskId].tWindowId);
+        gBattlerControllerFuncs[gTasks[taskId].tBattler] = HandleInputChooseAction;
+        DestroyTask(taskId);
+    }
+}
+
+#undef tWindowId
+#undef tCursorPos
+#undef tBattler
+
+static void ShowDebugBattleItemCursor(u8 pos)
+{
+    u16 tiles[2];
+
+    tiles[0] = 1;
+    tiles[1] = 2;
+    CopyToBgTilemapBufferRect_ChangePalette(0, tiles, 1, 21 + pos * 2, 1, 2, 0x11);
+    CopyBgTilemapBufferToVram(0);
+}
+
+static void HideDebugBattleItemCursor(u8 pos)
+{
+    u16 tiles[2];
+
+    tiles[0] = 0x20;
+    tiles[1] = 0x20;
+    CopyToBgTilemapBufferRect_ChangePalette(0, tiles, 1, 21 + pos * 2, 1, 2, 0x11);
+    CopyBgTilemapBufferToVram(0);
+}
+#endif
 
 void SpriteCB_WaitForBattlerBallReleaseAnim(struct Sprite *sprite)
 {

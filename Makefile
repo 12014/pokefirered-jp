@@ -61,7 +61,7 @@ override CFLAGS += -mthumb -mthumb-interwork -O2 -mcpu=arm7tdmi -mabi=apcs-gnu -
 LIBPATH := -L $(shell dirname $(shell $(MODERNCC) --print-file-name=libgcc.a)) -L $(shell dirname $(shell $(MODERNCC) --print-file-name=libc.a))
 endif
 
-CPPFLAGS := -iquote include -D$(GAME_VERSION) -DREVISION=$(GAME_REVISION) -D$(GAME_LANGUAGE) -DMODERN=$(MODERN)
+CPPFLAGS := -iquote include -D$(GAME_VERSION) -DREVISION=$(GAME_REVISION) -DDEBUG=$(DEBUG) -D$(GAME_LANGUAGE) -DMODERN=$(MODERN)
 ifeq ($(MODERN),0)
 CPPFLAGS += -I tools/agbcc -I tools/agbcc/include -nostdinc -undef
 endif
@@ -90,7 +90,7 @@ DATA_ASM_BUILDDIR = $(OBJ_DIR)/$(DATA_ASM_SUBDIR)
 SONG_BUILDDIR = $(OBJ_DIR)/$(SONG_SUBDIR)
 MID_BUILDDIR = $(OBJ_DIR)/$(MID_SUBDIR)
 
-ASFLAGS := -mcpu=arm7tdmi --defsym $(GAME_VERSION)=1 --defsym REVISION=$(GAME_REVISION) --defsym $(GAME_LANGUAGE)=1 --defsym MODERN=$(MODERN)
+ASFLAGS := -mcpu=arm7tdmi --defsym $(GAME_VERSION)=1 --defsym REVISION=$(GAME_REVISION) --defsym DEBUG=$(DEBUG) --defsym $(GAME_LANGUAGE)=1 --defsym MODERN=$(MODERN)
 
 LDFLAGS = -Map ../../$(MAP)
 
@@ -127,7 +127,7 @@ PERL := perl
 # Secondary expansion is required for dependency variables in object rules.
 .SECONDEXPANSION:
 
-$(shell mkdir -p $(C_BUILDDIR) $(ASM_BUILDDIR) $(DATA_ASM_BUILDDIR) $(SONG_BUILDDIR) $(MID_BUILDDIR))
+$(shell mkdir -p $(C_BUILDDIR)/debug $(ASM_BUILDDIR) $(DATA_ASM_BUILDDIR) $(SONG_BUILDDIR) $(MID_BUILDDIR))
 
 infoshell = $(foreach line, $(shell $1 | sed "s/ /__SPACE__/g"), $(info $(subst __SPACE__, ,$(line))))
 
@@ -139,7 +139,7 @@ else
 NODEP := 1
 endif
 
-C_SRCS := $(wildcard $(C_SUBDIR)/*.c)
+C_SRCS := $(wildcard $(C_SUBDIR)/*.c $(C_SUBDIR)/debug/*.c)
 C_OBJS := $(patsubst $(C_SUBDIR)/%.c,$(C_BUILDDIR)/%.o,$(C_SRCS))
 
 C_ASM_SRCS += $(wildcard $(C_SUBDIR)/*.s $(C_SUBDIR)/*/*.s $(C_SUBDIR)/*/*/*.s)
@@ -168,6 +168,10 @@ TOOLBASE = $(TOOLDIRS:tools/%=%)
 TOOLS = $(foreach tool,$(TOOLBASE),tools/$(tool)/$(tool)$(EXE))
 
 ALL_BUILDS := firered_jp firered_jp_rev1 firered_jp_rev10 leafgreen_jp leafgreen_jp_rev1 leafgreen_jp_rev10
+DEBUG_BUILDS := firered_jp_debug firered_jp_rev1_debug leafgreen_jp_debug leafgreen_jp_rev1_debug
+ALL_BUILDS += $(DEBUG_BUILDS)
+DEBUG_TARGETS := $(DEBUG_BUILDS) $(subst _jp,,$(DEBUG_BUILDS))
+DEBUG_TARGETS += $(DEBUG_TARGETS:%=compare_%)
 
 .PHONY: all rom tools clean-tools mostlyclean clean compare tidy syms $(TOOLDIRS) $(ALL_BUILDS) $(ALL_BUILDS:%=compare_%) modern
 .PHONY: firered firered_rev1 firered_rev10 leafgreen leafgreen_rev1 leafgreen_rev10
@@ -210,8 +214,10 @@ clean-tools:
 
 clean: mostlyclean clean-tools
 
+CLEAN_BUILDS := $(filter-out %_debug,$(ALL_BUILDS:%_rev10=%_switch))
+
 tidy:
-	$(RM) $(foreach name,$(ALL_BUILDS:%_rev10=%_switch),poke$(name).gba poke$(name).elf poke$(name).map)
+	$(RM) $(foreach name,$(CLEAN_BUILDS) $(CLEAN_BUILDS:%=%_debug),poke$(name).gba poke$(name).elf poke$(name).map)
 	$(RM) -r build
 
 include graphics_file_rules.mk
@@ -325,11 +331,17 @@ $(OBJ_DIR)/sym_bss.ld: sym_bss.txt
 $(OBJ_DIR)/sym_bss_rev10.ld: sym_bss_rev10.txt
 	$(RAMSCRGEN) .bss $< ENGLISH > $@
 
-$(OBJ_DIR)/sym_common.ld: sym_common.txt $(C_OBJS) $(wildcard common_syms/*.txt)
-	$(RAMSCRGEN) COMMON $< ORIGINAL -c $(C_BUILDDIR),common_syms > $@
+COMMON_SYMS := $(addprefix $(OBJ_DIR)/,$(wildcard common_syms/*.txt))
 
-$(OBJ_DIR)/sym_common_rev10.ld: sym_common_rev10.txt $(C_OBJS) $(wildcard common_syms/*.txt)
-	$(RAMSCRGEN) COMMON $< SWITCH -c $(C_BUILDDIR),common_syms > $@
+$(OBJ_DIR)/common_syms/%.txt: common_syms/%.txt
+	@mkdir -p $(@D)
+	$(CPP) -P $(CPPFLAGS) -x c $< -o $@
+
+$(OBJ_DIR)/sym_common.ld: sym_common.txt $(C_OBJS) $(COMMON_SYMS)
+	$(RAMSCRGEN) COMMON $< $(if $(filter 1,$(DEBUG)),DEBUG,ORIGINAL) -c $(C_BUILDDIR),$(OBJ_DIR)/common_syms > $@
+
+$(OBJ_DIR)/sym_common_rev10.ld: sym_common_rev10.txt $(C_OBJS) $(COMMON_SYMS)
+	$(RAMSCRGEN) COMMON $< SWITCH -c $(C_BUILDDIR),$(OBJ_DIR)/common_syms > $@
 
 $(OBJ_DIR)/sym_ewram.ld: sym_ewram.txt
 	$(RAMSCRGEN) ewram_data $< ENGLISH > $@
@@ -371,6 +383,13 @@ compare_firered_rev10 compare_firered_jp_rev10:    ; @$(MAKE) GAME_VERSION=FIRER
 compare_leafgreen compare_leafgreen_jp:           ; @$(MAKE) GAME_VERSION=LEAFGREEN GAME_REVISION=0 COMPARE=1
 compare_leafgreen_rev1 compare_leafgreen_jp_rev1: ; @$(MAKE) GAME_VERSION=LEAFGREEN GAME_REVISION=1 COMPARE=1
 compare_leafgreen_rev10 compare_leafgreen_jp_rev10: ; @$(MAKE) GAME_VERSION=LEAFGREEN GAME_REVISION=10 COMPARE=1
+
+.PHONY: $(DEBUG_TARGETS)
+$(DEBUG_TARGETS): parts = $(subst _, ,$@)
+$(DEBUG_TARGETS):
+	@$(MAKE) GAME_VERSION=$(if $(filter firered,$(parts)),FIRERED,LEAFGREEN) \
+	  GAME_REVISION=$(if $(filter rev1,$(parts)),1,0) DEBUG=1 \
+	  $(if $(filter compare,$(parts)),COMPARE=1)
 
 firered_modern:        ; @$(MAKE) GAME_VERSION=FIRERED MODERN=1
 firered_rev1_modern leafgreen_modern leafgreen_rev1_modern:

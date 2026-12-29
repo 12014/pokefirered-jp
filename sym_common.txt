@@ -20,8 +20,13 @@
 	.include "event_data.o"
 	.include "sound.o"
 	.include "task.o"
+#begin ORIGINAL
 	.include "sound_test.o"
+#end
 	.include "cable_club.o"
+#begin DEBUG
+	.include "sound_test.o"
+#end
 	.include "image_processing_effects.o"
 	.include "field_specials.o"
 	.include "evolution_scene.o"

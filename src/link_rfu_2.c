@@ -60,23 +60,12 @@ struct SioInfo
     u8 filler[92];
 };
 
-struct RfuDebug
-{
-    u32 unused0;
-    u16 frameCounter;
-    u16 recvCount;
-    u8 unused1[6];
-    vu8 unkFlag;
-    bool8 childJoined;
-    u8 unused2[84];
-    u16 blockSendFailures;
-    u8 unused3[29];
-    u8 blockSendTime;
-    u8 unused4[88];
-};
-
 static EWRAM_DATA INIT_PARAM sRfuReqConfig = {};
 EWRAM_DATA struct RfuDebug sRfuDebug = {};
+#if DEBUG
+static EWRAM_DATA u16 sRfuQueueHistory[100] = {};
+u16 *gRfuQueueHistory;
+#endif
 
 #if REVISION >= 0xA
 // The game still allocates the RFU 1.020 buffer size.
@@ -382,6 +371,9 @@ static void SetLinkPlayerIdsFromSlots(s32 baseSlots, s32 addSlots)
             if (baseSlots & 1)
             {
                 gRfu.linkPlayerIdx[i] = baseId;
+#if DEBUG
+                sRfuDebug.childStrength[baseId - 1] = gRfuLinkStatus->strength[i];
+#endif
                 baseId++;
             }
         }
@@ -408,7 +400,12 @@ static void SetLinkPlayerIdsFromSlots(s32 baseSlots, s32 addSlots)
         for (addSlots &= ~baseSlots, i = 0; i < RFU_CHILD_MAX; addSlots >>= 1, i++)
         {
             if (addSlots & 1)
+            {
+#if DEBUG
+                sRfuDebug.childStrength[newId - 1] = gRfuLinkStatus->strength[i];
+#endif
                 gRfu.linkPlayerIdx[i] = newId++;
+            }
         }
     }
 }
@@ -494,6 +491,13 @@ static void InitParentSendData(void)
     gRfu.parentSlots = acceptSlot;
     SetLinkPlayerIdsFromSlots(acceptSlot, -1);
     gRfu.parentChild = MODE_PARENT;
+#if DEBUG
+    if (!sRfuDebug.childJoined)
+    {
+        sRfuDebug.childJoined++;
+        Debug_PrintEmpty();
+    }
+#endif
 }
 
 #define tConnectingForChat data[7]
@@ -512,6 +516,10 @@ static void Task_UnionRoomListen(u8 taskId)
         rfu_LMAN_initializeRFU(&sRfuReqConfig);
         gRfu.state = RFUSTATE_INIT_END;
         gTasks[taskId].data[1] = 1;
+#if DEBUG
+        sRfuDebug.childStrength[0] = sRfuDebug.childStrength[1] = sRfuDebug.childStrength[2] = sRfuDebug.childStrength[3] = 0;
+        sRfuDebug.childTrainerIds[0] = sRfuDebug.childTrainerIds[1] = sRfuDebug.childTrainerIds[2] = sRfuDebug.childTrainerIds[3] = 0;
+#endif
         break;
     case RFUSTATE_INIT_END:
         break;
@@ -950,6 +958,14 @@ static void ChildBuildSendCmd(u16 *sendCmd, u8 *dst)
             dst[2 * i + 1] = sendCmd[i] >> 8;
             dst[2 * i + 0] = sendCmd[i];
         }
+#if DEBUG
+        for (i = 15; i > 0; i--)
+        {
+            sRfuDebug.sendCmdHistory[i][0] = sRfuDebug.sendCmdHistory[i - 1][0];
+            sRfuDebug.sendCmdHistory[i][1] = sRfuDebug.sendCmdHistory[i - 1][1];
+        }
+        sRfuDebug.sendCmdHistory[0][0] = sendCmd[0];
+#endif
     }
     else
     {
@@ -2075,6 +2091,14 @@ static void RfuCheckErrorStatus(void)
             RfuGetStatus() == RFU_STATUS_CONNECTION_ERROR
         );
         gRfu.errorState = RFU_ERROR_STATE_PROCESSED;
+#if DEBUG
+        {
+            int i;
+
+            for (i = 1; i < MAX_RFU_PLAYERS; i++)
+                sRfuDebug.childTrainerIds[i - 1] = gLinkPlayers[i].trainerId;
+        }
+#endif
         CloseLink();
     }
     else if (gRfu.sendQueue.full == TRUE || gRfu.recvQueue.full == TRUE)
@@ -2643,8 +2667,7 @@ static void VBlank_RfuIdle(void)
     TransferPlttBuffer();
 }
 
-// Unused
-static void Debug_RfuIdle(void)
+void Debug_RfuIdle(void)
 {
     s32 i;
 
@@ -3132,5 +3155,35 @@ void RfuSoftReset(void) {
 
 static void Task_Idle(u8 taskId)
 {
-
 }
+
+#if DEBUG
+u8 GetRfuDebugByte(int slot)
+{
+    return sRfuDebug.childStrength[slot];
+}
+
+u16 GetRfuDebugHalfword(int slot)
+{
+    return sRfuDebug.childTrainerIds[slot];
+}
+
+static void Task_RecordRfuQueueHistory(u8 taskId)
+{
+    switch (gTasks[taskId].data[0])
+    {
+    case 0:
+        gRfuQueueHistory = sRfuQueueHistory;
+        gTasks[taskId].data[0]++;
+        break;
+    case 1:
+        sRfuQueueHistory[gTasks[taskId].data[1]++] = gRfu.recvQueue.count | (gRfu.sendQueue.count << 8);
+        if (gTasks[taskId].data[1] == (int)ARRAY_COUNT(sRfuQueueHistory))
+            gTasks[taskId].data[0]++;
+        break;
+    case 2:
+        DestroyTask(taskId);
+        break;
+    }
+}
+#endif

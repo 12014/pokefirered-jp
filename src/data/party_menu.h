@@ -1255,3 +1255,11 @@ static const u16 sTMHMMoves[] =
     MOVE_WATERFALL,
     MOVE_DIVE,
 };
+
+#if DEBUG
+const u8 gDebugEnigmaBerryItemEffect[7] = {
+    [0] = ITEM0_SACRED_ASH,
+    [4] = ITEM4_REVIVE | ITEM4_HEAL_HP,
+    [6] = ITEM6_HEAL_HP_FULL,
+};
+#endif

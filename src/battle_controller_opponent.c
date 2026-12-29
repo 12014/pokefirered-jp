@@ -1122,6 +1122,11 @@ static void OpponentHandleDrawTrainerPic(void)
 {
     u32 trainerPicId;
 
+#if DEBUG
+    if (gDebugBattleFlags & BATTLE_DEBUG_OVERRIDE_TRAINER_PIC)
+        trainerPicId = gBattleStruct->debugTrainerPicIndex;
+    else
+#endif
     if (gTrainerBattleOpponent_A == TRAINER_SECRET_BASE)
         trainerPicId = GetSecretBaseTrainerPicIndex();
     else if (gBattleTypeFlags & BATTLE_TYPE_BATTLE_TOWER)
@@ -1352,6 +1357,64 @@ static void OpponentHandleChooseMove(void)
     u8 chosenMoveId;
     struct ChooseMoveStruct *moveInfo = (struct ChooseMoveStruct *)(&gBattleBufferA[gActiveBattler][4]);
 
+#if DEBUG
+    u16 targetBattler;
+    u16 move;
+
+    if (gDebugBattleFlags & BATTLE_DEBUG_CYCLE_MOVES)
+    {
+#define AI_CYCLE_MOVE_SLOT (*(((gActiveBattler & BIT_FLANK) >> 1) + gBattleStruct->dbgAICycleMoveTracker))
+        // Move selection cycle
+        move = MOVE_NONE;
+        while (move == MOVE_NONE)
+        {
+            move = moveInfo->moves[AI_CYCLE_MOVE_SLOT];
+            chosenMoveId = AI_CYCLE_MOVE_SLOT;
+            if (move != MOVE_NONE)
+            {
+                AI_CYCLE_MOVE_SLOT++;
+            }
+            else
+            {
+                AI_CYCLE_MOVE_SLOT = 0;
+            }
+            if (AI_CYCLE_MOVE_SLOT >= MAX_MON_MOVES)
+            {
+                AI_CYCLE_MOVE_SLOT = 0;
+            }
+        }
+#undef AI_CYCLE_MOVE_SLOT
+        if (gBattleMoves[move].target & (MOVE_TARGET_USER_OR_SELECTED | MOVE_TARGET_USER))
+        {
+            targetBattler = gActiveBattler;
+        }
+        else if (gBattleTypeFlags & BATTLE_TYPE_DOUBLE)
+        {
+            if (gDebugBattleFlags & BATTLE_DEBUG_TARGET_PARTNER)
+            {
+                if (gBattleMoves[move].target == MOVE_TARGET_SELECTED)
+                {
+                    targetBattler = GetBattlerAtPosition(BATTLE_PARTNER(GetBattlerPosition(gActiveBattler)));
+                }
+                else
+                {
+                    targetBattler = GetBattlerAtPosition(B_POSITION_PLAYER_LEFT);
+                }
+            }
+            else
+            {
+                targetBattler = (Random() & BIT_FLANK);
+            }
+        }
+        else
+        {
+            targetBattler = GetBattlerAtPosition(B_POSITION_PLAYER_LEFT);
+        }
+        BtlController_EmitTwoReturnValues(1, 10, (targetBattler << 8) | chosenMoveId);
+        OpponentBufferExecCompleted();
+    }
+    else
+#endif
     if (gBattleTypeFlags & (BATTLE_TYPE_TRAINER | BATTLE_TYPE_FIRST_BATTLE | BATTLE_TYPE_SAFARI | BATTLE_TYPE_ROAMER))
     {
 

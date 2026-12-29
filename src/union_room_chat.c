@@ -70,6 +70,9 @@ struct UnionRoomChat
     u8 registeredTexts[UNION_ROOM_KB_ROW_COUNT][21];
     u8 filler18B[0x5];
     u8 sendMessageBuffer[0x28];
+#if DEBUG
+    u8 debugPlayerIndex;
+#endif
 };
 
 static EWRAM_DATA struct UnionRoomChat * sWork = NULL;
@@ -106,6 +109,10 @@ static void PrepareSendBuffer_Chat(u8 *ptr);
 static void PrepareSendBuffer_Leave(u8 *ptr);
 static void PrepareSendBuffer_Drop(u8 *ptr);
 static void PrepareSendBuffer_Disband(u8 *ptr);
+#if DEBUG
+static void Task_DebugChatMessage(u8 taskId);
+static bool32 ProcessReceivedChatMessage(u8 *dest, u8 *recvMessage);
+#endif
 static void Task_ReceiveChatMessage(u8 taskId);
 
 static void (*const sChatEntryRoutines[])(void) = {
@@ -233,6 +240,9 @@ static void InitChatWork(struct UnionRoomChat * unionRoomChat)
     PrepareSendBuffer_Null(unionRoomChat->sendMessageBuffer);
     for (i = 0; i < UNION_ROOM_KB_ROW_COUNT; i++)
         StringCopy(unionRoomChat->registeredTexts[i], gSaveBlock1Ptr->registeredTexts[i]);
+#if DEBUG
+    unionRoomChat->debugPlayerIndex = 0;
+#endif
 }
 
 static void FreeChatWork(void)
@@ -700,7 +710,14 @@ static void ChatEntryRoutine_SendMessage(void)
 #endif
         if (!gReceivedRemoteLinkPlayers)
         {
+#if DEBUG
+            PrepareSendBuffer_Chat(sWork->sendMessageBuffer);
+            ProcessReceivedChatMessage(sWork->receivedMessage, sWork->sendMessageBuffer);
+            CreateTask(Task_DebugChatMessage, 7);
+            sWork->routineState = 2;
+#else
             GoToRoutine(CHATNETRYROUTINE_HANDLE_INPUT);
+#endif
             break;
         }
 
@@ -721,6 +738,13 @@ static void ChatEntryRoutine_SendMessage(void)
             sWork->routineState++;
         break;
     case 4:
+#if DEBUG
+        if (!gReceivedRemoteLinkPlayers)
+        {
+            GoToRoutine(CHATNETRYROUTINE_HANDLE_INPUT);
+            break;
+        }
+#endif
         if (IsLinkTaskFinished())
             GoToRoutine(CHATNETRYROUTINE_HANDLE_INPUT);
         break;
@@ -1333,6 +1357,30 @@ void UnionRoomChat_InitializeRegisteredTexts(void)
 #define tBlockReceivedStatus data[3]
 #define tLinkPlayerCount     data[4]
 #define tNextState           data[5]
+
+#if DEBUG
+static void Task_DebugChatMessage(u8 taskId)
+{
+    s16 *data = gTasks[taskId].data;
+
+    switch (tState)
+    {
+    case 0:
+        UnionRoomChat_StartDisplaySubtask(CHATDISPLAYROUTINE_SCROLLCHAT, 2);
+        tState++;
+        break;
+    case 1:
+        if (!RunDisplaySubtask(2))
+        {
+            if (++sWork->debugPlayerIndex >= MAX_RFU_PLAYERS)
+                sWork->debugPlayerIndex = 0;
+            sWork->receivedPlayerIndex = sWork->debugPlayerIndex;
+            DestroyTask(taskId);
+        }
+        break;
+    }
+}
+#endif
 
 static void Task_ReceiveChatMessage(u8 taskId)
 {

@@ -98,3 +98,26 @@ bool32 ReadTrainerTowerAndValidate(void)
     Free(ttdata);
     return success;
 }
+
+#if DEBUG
+extern const struct TrainerTowerFloor gTrainerTowerFloor_Single_1;
+extern const struct TrainerTowerFloor gTrainerTowerFloor_Double_2;
+extern const struct TrainerTowerFloor gTrainerTowerFloor_Knockout_3;
+extern const struct TrainerTowerFloor gTrainerTowerFloor_Single_4;
+
+bool32 Debug_SaveTrainerTower(void)
+{
+    struct EReaderTrainerTowerSet *ttdata = AllocZeroed(0x2000);
+    bool32 success;
+
+    ttdata->numFloors = 4;
+    memcpy(&ttdata->floors[0], &gTrainerTowerFloor_Single_1, sizeof(struct TrainerTowerFloor));
+    memcpy(&ttdata->floors[1], &gTrainerTowerFloor_Double_2, sizeof(struct TrainerTowerFloor));
+    memcpy(&ttdata->floors[2], &gTrainerTowerFloor_Knockout_3, sizeof(struct TrainerTowerFloor));
+    memcpy(&ttdata->floors[3], &gTrainerTowerFloor_Single_4, sizeof(struct TrainerTowerFloor));
+    ttdata->checksum = CalcByteArraySum((const u8 *)ttdata->floors, sizeof(ttdata->floors));
+    success = CEReaderTool_SaveTrainerTower(ttdata);
+    Free(ttdata);
+    return success;
+}
+#endif

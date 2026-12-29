@@ -3,6 +3,10 @@
 
 #include "global.h"
 
+#if DEBUG
+void SetHasPokedexAndPokemon(void);
+#endif
+
 void AppendToList(u8 *list, u8 *pos, u8 newEntry);
 void Task_StartMenuHandleInput(u8 taskId);
 void SetUpReturnToStartMenu(void);

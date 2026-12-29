@@ -16,6 +16,10 @@
 #include "link.h"
 #include "wonder_news.h"
 #include "metatile_behavior.h"
+#if DEBUG
+#include "debug.h"
+#include "new_game.h"
+#endif
 #include "overworld.h"
 #include "renewable_hidden_items.h"
 #include "quest_log.h"
@@ -84,10 +88,10 @@ void FieldClearPlayerInput(struct FieldInput *input)
     input->tookStep = FALSE;
     input->pressedBButton = FALSE;
     input->pressedRButton = FALSE;
-    input->input_field_1_0 = FALSE;
-    input->input_field_1_1 = FALSE;
-    input->input_field_1_2 = FALSE;
-    input->input_field_1_3 = FALSE;
+    input->debugCycleWarp = FALSE;
+    input->debugRButtonHeld = FALSE;
+    input->debugOpenMenu = FALSE;
+    input->debugDiveWarp = FALSE;
     input->dpadDirection = 0;
 }
 
@@ -153,6 +157,32 @@ void FieldGetPlayerInput(struct FieldInput *input, u16 newKeys, u16 heldKeys)
         else if (heldKeys & DPAD_RIGHT)
             input->dpadDirection = DIR_EAST;
     }
+#if DEBUG
+    if ((heldKeys & R_BUTTON) && input->pressedStartButton)
+    {
+        input->debugOpenMenu = TRUE;
+        input->pressedStartButton = FALSE;
+    }
+
+    if (gIsDebugMode)
+    {
+        if (heldKeys & R_BUTTON)
+        {
+            input->debugRButtonHeld = TRUE;
+            input->tookStep = FALSE;
+            input->checkStandardWildEncounter = FALSE;
+            input->heldDirection = FALSE;
+            input->heldDirection2 = FALSE;
+            if (newKeys & SELECT_BUTTON)
+            {
+                input->debugCycleWarp = TRUE;
+                input->pressedSelectButton = FALSE;
+            }
+        }
+        if (heldKeys & L_BUTTON)
+            input->debugDiveWarp = TRUE;
+    }
+#endif
 }
 
 static void QuestLogOverrideJoyVars(struct FieldInput *input, u16 *newKeys, u16 *heldKeys)
@@ -206,10 +236,26 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
     FieldClearPlayerInput(&gFieldInputRecord);
     gFieldInputRecord.dpadDirection = input->dpadDirection;
 
-    if (CheckForTrainersWantingBattle() == TRUE)
+#if DEBUG
+    if (input->debugDiveWarp && dive_warp(&position, metatileBehavior) == TRUE)
+    {
+        gFieldInputRecord.debugDiveWarp = TRUE;
+        return TRUE;
+    }
+#endif
+
+    if (
+#if DEBUG
+        !input->debugRButtonHeld &&
+#endif
+        CheckForTrainersWantingBattle() == TRUE)
         return TRUE;
 
-    if (TryRunOnFrameMapScript() == TRUE)
+    if (
+#if DEBUG
+        !input->debugRButtonHeld &&
+#endif
+        TryRunOnFrameMapScript() == TRUE)
         return TRUE;
 
     if (input->tookStep)
@@ -294,6 +340,19 @@ int ProcessPlayerFieldInput(struct FieldInput *input)
         gFieldInputRecord.pressedSelectButton = TRUE;
         return TRUE;
     }
+#if DEBUG
+    if (input->debugCycleWarp)
+    {
+        Debug_CycleWarpDestinationAndWarp();
+        return TRUE;
+    }
+    if (input->debugOpenMenu)
+    {
+        PlaySE(SE_WIN_OPEN);
+        DebugMenu_OpenMainMenu();
+        return TRUE;
+    }
+#endif
 
     return FALSE;
 }

@@ -34,6 +34,9 @@
 #include "menu_helpers.h"
 #include "new_menu_helpers.h"
 #include "metatile_behavior.h"
+#if DEBUG
+#include "new_game.h"
+#endif
 #include "overworld.h"
 #include "party_menu.h"
 #include "player_pc.h"
@@ -1873,7 +1876,11 @@ static u8 CanMonLearnTMTutor(struct Pokemon *mon, u16 item, u8 tutor)
 
     if (item >= ITEM_TM01_FOCUS_PUNCH)
     {
+#if DEBUG
+        if (!gIsDebugMode && !CanMonLearnTMHM(mon, item - ITEM_TM01_FOCUS_PUNCH))
+#else
         if (!CanMonLearnTMHM(mon, item - ITEM_TM01_FOCUS_PUNCH))
+#endif
             return CANNOT_LEARN_MOVE;
         else
             move = ItemIdToBattleMoveId(item);
@@ -4166,6 +4173,19 @@ static bool8 SetUpFieldMove_Waterfall(void)
     }
     return FALSE;
 }
+
+#if DEBUG
+void Debug_UseWaterfall(void)
+{
+    s16 x, y;
+
+    GetXYCoordsOneStepInFrontOfPlayer(&x, &y);
+    if (MetatileBehavior_IsWaterfall(MapGridGetMetatileBehaviorAt(x, y)) == TRUE && IsPlayerSurfingNorth() == TRUE)
+        FieldCallback_Waterfall();
+    else
+        UnlockPlayerFieldControls();
+}
+#endif
 
 static void SetSwappedHeldItemQuestLogEvent(struct Pokemon *mon, u16 item, u16 item2)
 {

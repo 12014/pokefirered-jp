@@ -3,6 +3,7 @@
 GAME_VERSION  ?= FIRERED
 GAME_REVISION ?= 0
 GAME_LANGUAGE ?= JAPANESE
+DEBUG         ?= 0
 MODERN        ?= 0
 COMPARE       ?= 0
 
@@ -42,6 +43,16 @@ else ifeq ($(GAME_REVISION),10)
   BUILD_NAME := $(BUILD_NAME)_switch
 else ifneq ($(GAME_REVISION),0)
   $(error unknown revision $(GAME_REVISION))
+endif
+
+# Debug
+ifeq ($(DEBUG),1)
+  ifneq ($(GAME_LANGUAGE),JAPANESE)
+    $(error Debug builds require GAME_LANGUAGE=JAPANESE)
+  endif
+  BUILD_NAME := $(BUILD_NAME)_debug
+else ifneq ($(DEBUG),0)
+  $(error unknown DEBUG value $(DEBUG))
 endif
 
 # Modern GCC

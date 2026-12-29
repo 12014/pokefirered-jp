@@ -1,4 +1,8 @@
 #include "global.h"
+#if DEBUG
+#include "debug.h"
+#include "event_object_lock.h"
+#endif
 #include "field_player_avatar.h"
 #include "field_effect.h"
 #include "party_menu.h"
@@ -10,6 +14,23 @@
 
 static void FieldCB_UseStrength(void);
 static void ShowMonCB_UseStrength(void);
+
+#if DEBUG
+void Debug_UseStrength(void)
+{
+    gPartyMenu.slotId = 0;
+    if (CheckObjectGraphicsInFrontOfPlayer(OBJ_EVENT_GFX_PUSHABLE_BOULDER) == TRUE)
+    {
+        gSpecialVar_Result = 0;
+        FieldCB_UseStrength();
+    }
+    else
+    {
+        ClearPlayerHeldMovementAndUnfreezeObjectEvents();
+        UnlockPlayerFieldControls();
+    }
+}
+#endif
 
 bool8 SetUpFieldMove_Strength(void)
 {

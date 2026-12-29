@@ -3,6 +3,11 @@
 static void *sHeapStart;
 static u32 sHeapSize;
 
+#if DEBUG
+static EWRAM_DATA u32 sAllocCount = 0;
+static EWRAM_DATA u32 sAllocatedSize = 0;
+static EWRAM_DATA u32 sFreeSize = 0;
+#endif
 static EWRAM_DATA struct MemBlock *head = NULL;
 static EWRAM_DATA struct MemBlock *pos = NULL;
 static EWRAM_DATA struct MemBlock *splitBlock = NULL;
@@ -188,20 +193,52 @@ void InitHeap(void *heapStart, u32 heapSize)
     sHeapStart = heapStart;
     sHeapSize = heapSize;
     PutFirstMemBlockHeader(heapStart, heapSize);
+#if DEBUG
+    sAllocCount = 0;
+    sAllocatedSize = 0;
+    sFreeSize = sHeapSize;
+#endif
 }
 
 void *Alloc(u32 size)
 {
+#if DEBUG
+    void *mem = AllocInternal(sHeapStart, size);
+    u32 blockSize = ((struct MemBlock *)mem - 1)->size + sizeof(struct MemBlock);
+
+    sAllocatedSize += blockSize;
+    sFreeSize -= blockSize;
+    sAllocCount++;
+    return mem;
+#else
     return AllocInternal(sHeapStart, size);
+#endif
 }
 
 void *AllocZeroed(u32 size)
 {
+#if DEBUG
+    void *mem = AllocZeroedInternal(sHeapStart, size);
+    u32 blockSize = ((struct MemBlock *)mem - 1)->size + sizeof(struct MemBlock);
+
+    sAllocatedSize += blockSize;
+    sFreeSize -= blockSize;
+    sAllocCount++;
+    return mem;
+#else
     return AllocZeroedInternal(sHeapStart, size);
+#endif
 }
 
 void Free(void *pointer)
 {
+#if DEBUG
+    u32 blockSize = ((struct MemBlock *)pointer - 1)->size + sizeof(struct MemBlock);
+
+    sAllocatedSize -= blockSize;
+    sFreeSize += blockSize;
+    sAllocCount--;
+#endif
     FreeInternal(sHeapStart, pointer);
 }
 
@@ -222,3 +259,10 @@ bool32 CheckHeap()
 
     return TRUE;
 }
+
+#if DEBUG
+u32 GetAllocCount(void)
+{
+    return sAllocCount;
+}
+#endif

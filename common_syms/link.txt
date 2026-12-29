@@ -3,9 +3,9 @@ gLinkDebugSeed
 gLocalLinkPlayerBlock
 gLinkErrorOccurred
 gLinkDebugFlags
-#begin ORIGINAL
+#if REVISION < 10
 gLinkFiller1
-#end
+#endif
 gRemoteLinkPlayersNotReceived
 gBlockReceivedStatus
 gLinkFiller2
@@ -23,18 +23,18 @@ gSavedLinkPlayerCount
 gSendCmd
 gSavedMultiplayerId
 gReceivedRemoteLinkPlayers
-#begin ORIGINAL
+#if REVISION < 10
 gLinkTestBGInfo
-#end
+#endif
 gLinkCallback
 gShouldAdvanceLinkState
 gLinkTestBlockChecksums
 gBlockRequestType
 gLinkFiller3
-#begin ORIGINAL
+#if REVISION < 10
 gLinkFiller4
 gLinkFiller5
-#end
+#endif
 gLastSendQueueCount
 gLink
 gLastRecvQueueCount

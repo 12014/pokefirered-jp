@@ -1087,7 +1087,14 @@ static void Cmd_accuracycheck(void)
         gPotentialItemEffectBattler = gBattlerTarget;
 
         if (holdEffect == HOLD_EFFECT_EVASION_UP)
-            calc = (calc * (100 - param)) / 100;
+        {
+#if DEBUG
+            if (gDebugBattleFlags & (BATTLE_DEBUG_FORCE_BRIGHT_POWDER | BATTLE_DEBUG_FORCE_LAX_INCENSE))
+                calc = 0;
+            else
+#endif
+                calc = (calc * (100 - param)) / 100;
+        }
 
         // final calculation
         if ((Random() % 100 + 1) > calc)
@@ -1196,7 +1203,11 @@ static void Cmd_critcalc(void)
     if ((gBattleMons[gBattlerTarget].ability != ABILITY_BATTLE_ARMOR && gBattleMons[gBattlerTarget].ability != ABILITY_SHELL_ARMOR)
      && !(gStatuses3[gBattlerAttacker] & STATUS3_CANT_SCORE_A_CRIT)
      && !(gBattleTypeFlags & BATTLE_TYPE_OLD_MAN_TUTORIAL)
+#if DEBUG
+     && ((gDebugBattleFlags & BATTLE_DEBUG_FORCE_CRITICAL) || !(Random() % sCriticalHitChance[critChance]))
+#else
      && !(Random() % sCriticalHitChance[critChance])
+#endif
      && (!(gBattleTypeFlags & BATTLE_TYPE_FIRST_BATTLE) || BtlCtrl_OakOldMan_TestState2Flag(1))
      && !(gBattleTypeFlags & BATTLE_TYPE_POKEDUDE))
         gCritMultiplier = 2;
@@ -1593,7 +1604,11 @@ static void Cmd_adjustnormaldamage(void)
 
     gPotentialItemEffectBattler = gBattlerTarget;
 
+#if DEBUG
+    if (holdEffect == HOLD_EFFECT_FOCUS_BAND && ((gDebugBattleFlags & BATTLE_DEBUG_FORCE_FOCUS_BAND) || (Random() % 100) < param))
+#else
     if (holdEffect == HOLD_EFFECT_FOCUS_BAND && (Random() % 100) < param)
+#endif
     {
         RecordItemEffectBattle(gBattlerTarget, holdEffect);
         gSpecialStatuses[gBattlerTarget].focusBanded = 1;
@@ -1636,7 +1651,11 @@ static void Cmd_adjustnormaldamage2(void)
 
     gPotentialItemEffectBattler = gBattlerTarget;
 
+#if DEBUG
+    if (holdEffect == HOLD_EFFECT_FOCUS_BAND && ((gDebugBattleFlags & BATTLE_DEBUG_FORCE_FOCUS_BAND) || (Random() % 100) < param))
+#else
     if (holdEffect == HOLD_EFFECT_FOCUS_BAND && (Random() % 100) < param)
+#endif
     {
         RecordItemEffectBattle(gBattlerTarget, holdEffect);
         gSpecialStatuses[gBattlerTarget].focusBanded = 1;
@@ -2780,6 +2799,15 @@ static void Cmd_seteffectwithchance(void)
     else
         percentChance = gBattleMoves[gCurrentMove].secondaryEffectChance;
 
+#if DEBUG
+    if ((gDebugBattleFlags & BATTLE_DEBUG_CYCLE_MOVES)
+        && !(gBattleCommunication[MOVE_EFFECT_BYTE] & MOVE_EFFECT_CERTAIN)
+        && !(gMoveResultFlags & MOVE_RESULT_NO_EFFECT))
+    {
+        SetMoveEffect(FALSE, 0);
+    }
+    else
+#endif
     if (gBattleCommunication[MOVE_EFFECT_BYTE] & MOVE_EFFECT_CERTAIN
         && !(gMoveResultFlags & MOVE_RESULT_NO_EFFECT))
     {
@@ -5864,7 +5892,11 @@ static void Cmd_adjustsetdamage(void)
 
     gPotentialItemEffectBattler = gBattlerTarget;
 
+#if DEBUG
+    if (holdEffect == HOLD_EFFECT_FOCUS_BAND && ((gDebugBattleFlags & BATTLE_DEBUG_FORCE_FOCUS_BAND) || (Random() % 100) < param))
+#else
     if (holdEffect == HOLD_EFFECT_FOCUS_BAND && (Random() % 100) < param)
+#endif
     {
         RecordItemEffectBattle(gBattlerTarget, holdEffect);
         gSpecialStatuses[gBattlerTarget].focusBanded = 1;
@@ -7763,6 +7795,43 @@ static void Cmd_mimicattackcopy(void)
 
 static void Cmd_metronome(void)
 {
+#if DEBUG
+    u16 *debugNextMove = (u16 *)&gBattleStruct->lastTakenMove[8] + gBattlerAttacker;
+    if (
+        gBattleMons[gBattlerAttacker].moves[1] == MOVE_NONE
+     && gBattleMons[gBattlerAttacker].moves[2] != MOVE_NONE
+     && gBattleMons[gBattlerAttacker].moves[3] != MOVE_NONE
+    )
+    {
+        if (*debugNextMove == MOVE_NONE)
+            *debugNextMove = gBattleMons[gBattlerAttacker].moves[2];
+        gCurrentMove = *debugNextMove;
+        do
+        {
+            if (gBattleMons[gBattlerAttacker].moves[2] < gBattleMons[gBattlerAttacker].moves[3])
+            {
+                if (*debugNextMove == gBattleMons[gBattlerAttacker].moves[3])
+                    *debugNextMove = gBattleMons[gBattlerAttacker].moves[2];
+                else
+                    (*debugNextMove)++;
+            }
+            else
+            {
+                if (*debugNextMove == MOVES_COUNT - 1)
+                    *debugNextMove = 1;
+                else if (*debugNextMove == gBattleMons[gBattlerAttacker].moves[3])
+                    *debugNextMove = gBattleMons[gBattlerAttacker].moves[2];
+                else
+                    (*debugNextMove)++;
+            }
+            gHitMarker &= ~(HITMARKER_ATTACKSTRING_PRINTED);
+            gBattlescriptCurrInstr = gBattleScriptsForMoveEffects[gBattleMoves[gCurrentMove].effect];
+            gHitMarker |= HITMARKER_NO_PPDEDUCT;
+            gBattlerTarget = GetMoveTarget(gCurrentMove, NO_TARGET_OVERRIDE);
+        } while (0);
+        return;
+    }
+#endif
     while (TRUE)
     {
         s32 i;

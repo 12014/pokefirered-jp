@@ -256,6 +256,7 @@
 'x'         = EC
 'y'         = ED
 'z'         = EE
+'Ö'         = F2
 
 @ Control codes and shared game strings
 '$'         = FF

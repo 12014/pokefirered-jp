@@ -31,7 +31,11 @@ enum HelpSystemTopics
     TOPIC_COUNT
 };
 
+#if DEBUG
+EWRAM_DATA u16 sHelpSystemContextId = 0;
+#else
 static EWRAM_DATA u16 sHelpSystemContextId = 0;
+#endif
 static EWRAM_DATA u8 sSeenHelpSystemIntro = 0;
 
 struct HelpSystemState

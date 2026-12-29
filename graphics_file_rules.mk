@@ -36,6 +36,17 @@ JAPANESECONTESTGFXDIR := graphics/contest/japanese
 types := normal fight flying poison ground rock bug ghost steel mystery fire water grass electric psychic ice dragon dark
 contest_types := cool beauty cute smart tough
 
+DEOXYSGFXDIR := graphics/pokemon/deoxys
+# Debug builds store the normal, attack and defense forms in a single sheet.
+$(DEOXYSGFXDIR)/front_debug.4bpp: $(DEOXYSGFXDIR)/front_normal_debug.4bpp $(DEOXYSGFXDIR)/front.4bpp $(DEOXYSGFXDIR)/front_def.4bpp
+	@cat $< >$@
+	@tail -c 2048 $(word 2,$^) >>$@
+	@tail -c 2048 $(word 3,$^) >>$@
+
+$(DEOXYSGFXDIR)/back_debug.4bpp: $(DEOXYSGFXDIR)/back.4bpp $(DEOXYSGFXDIR)/back_def.4bpp
+	@cat $< >$@
+	@tail -c 2048 $(word 2,$^) >>$@
+
 CASTFORMGFXDIR := graphics/pokemon/castform
 $(CASTFORMGFXDIR)/front.4bpp: $(CASTFORMGFXDIR)/normal/front.4bpp \
 											$(CASTFORMGFXDIR)/sunny/front.4bpp \
@@ -70,7 +81,13 @@ $(FONTGFXDIR)/japanese_tall.fwjpnfont: $(FONTGFXDIR)/japanese_tall.png
 $(FONTGFXDIR)/japanese_normal.fwjpnfont: $(FONTGFXDIR)/japanese_normal.png
 	$(GFX) $< $@
 
+$(FONTGFXDIR)/japanese_normal_debug.fwjpnfont: $(FONTGFXDIR)/japanese_normal_debug.png
+	$(GFX) $< $@
+
 $(FONTGFXDIR)/japanese_male.fwjpnfont: $(FONTGFXDIR)/japanese_male.png
+	$(GFX) $< $@
+
+$(FONTGFXDIR)/japanese_male_debug.fwjpnfont: $(FONTGFXDIR)/japanese_male_debug.png
 	$(GFX) $< $@
 
 $(FONTGFXDIR)/japanese_female.fwjpnfont: $(FONTGFXDIR)/japanese_female.png

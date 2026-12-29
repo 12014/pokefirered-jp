@@ -1109,7 +1109,15 @@ const u8 *GetMonIconTiles(u16 species, bool32 extra)
 {
     const u8 *iconSprite = gMonIconTable[species];
     if (species == SPECIES_DEOXYS && extra == TRUE)
+    {
         iconSprite += 0x400;
+#if DEBUG && defined(LEAFGREEN)
+        // Keep the second check before advancing to the Defense Forme icon.
+        asm("" : "+r"(extra));
+        if (extra == TRUE)
+            iconSprite += 0x400;
+#endif
+    }
     return iconSprite;
 }
 

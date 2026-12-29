@@ -1,4 +1,8 @@
 #include "global.h"
+#if DEBUG
+#include "debug.h"
+#include "region_map.h"
+#endif
 #include "random.h"
 #include "overworld.h"
 #include "field_specials.h"
@@ -262,3 +266,20 @@ u16 GetRoamerLocationMapSectionId(void)
         return MAPSEC_NONE;
     return Overworld_GetMapHeaderByGroupAndId(sRoamerLocation[MAP_GRP], sRoamerLocation[MAP_NUM])->regionMapSectionId;
 }
+
+#if DEBUG
+void Debug_CreateRoamer(void)
+{
+    if (gSaveBlock1Ptr->location.mapGroup == ROAMER_MAP_GROUP)
+    {
+        CreateInitialRoamerMon();
+        sRoamerLocation[MAP_GRP] = ROAMER_MAP_GROUP;
+        sRoamerLocation[MAP_NUM] = gSaveBlock1Ptr->location.mapNum;
+    }
+}
+
+void Debug_GetRoamerMapName(u8 *dest)
+{
+    GetMapNameGeneric(dest, GetRoamerLocationMapSectionId());
+}
+#endif

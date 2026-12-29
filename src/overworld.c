@@ -53,6 +53,20 @@
 #include "constants/region_map_sections.h"
 #include "constants/songs.h"
 #include "constants/sound.h"
+#if DEBUG
+#include "battle_main.h"
+#include "battle_message.h"
+#include "characters.h"
+#include "graphics.h"
+#include "item.h"
+#include "list_menu.h"
+#include "pokemon_storage_system.h"
+#include "save.h"
+#include "title_screen.h"
+#include "constants/items.h"
+#include "constants/moves.h"
+#include "constants/species.h"
+#endif
 
 #define PLAYER_LINK_STATE_IDLE 0x80
 #define PLAYER_LINK_STATE_BUSY 0x81
@@ -218,6 +232,27 @@ extern const struct MapLayout * gMapLayouts[];
 extern const struct MapHeader *const *gMapGroups[];
 
 // Routines related to game state on warping in
+
+#if DEBUG
+const s8 gDebugWarpDestinations[][2] =
+{
+    { MAP(VIRIDIAN_CITY_POKEMON_CENTER_2F) },
+    { MAP(VIRIDIAN_CITY) },
+    { MAP(PEWTER_CITY) },
+    { MAP(CERULEAN_CITY) },
+    { MAP(LAVENDER_TOWN) },
+    { MAP(VERMILION_CITY) },
+    { MAP(CELADON_CITY) },
+    { MAP(FUCHSIA_CITY) },
+    { MAP(CINNABAR_ISLAND) },
+    { MAP(INDIGO_PLATEAU_EXTERIOR) },
+    { MAP(SAFFRON_CITY) },
+};
+
+const u8 gText_DebugPlayerName[] = _("レッド");
+const u8 gText_DebugRivalName[] = _("グリーン");
+const u8 gText_DebugVenusaurNickname[] = _("KRÖTE");
+#endif
 
 static const u8 sWhiteOutMoneyLossMultipliers[] = {
      2,
@@ -1280,6 +1315,443 @@ static const int sUnusedData[] = {
       44
 };
 
+#if DEBUG
+extern const char BuildDateTime[];
+
+static void CB2_DebugTestMenu(void);
+static void Task_DebugTestMenu(u8 taskId);
+static void DestroyDebugTestMenu(u8 taskId);
+static void PrintDebugProfileColor(u8 windowId, u32 itemId, u8 y);
+static void SetDebugPlayerName(u8 profile);
+static void ApplyDebugProfile(u8 profile);
+static void SetDebugPlayerMoves(void);
+static void PrintDebugBuildDate(void);
+static void PrintDebugTransferDate(void);
+
+enum
+{
+    TEST_MENU_INIT,
+    TEST_MENU_FADE_IN,
+    TEST_MENU_WAIT_FADE,
+    TEST_MENU_MAIN,
+    TEST_MENU_PROFILE,
+    TEST_MENU_TITLE,
+    TEST_MENU_FIELD,
+    TEST_MENU_BATTLE,
+    TEST_MENU_SOUND,
+    TEST_MENU_RFU,
+    TEST_MENU_UNUSED,
+    TEST_MENU_MESSAGE,
+    TEST_MENU_RECOVER_SAVE,
+    TEST_MENU_RECOVER_PC,
+};
+
+#define PROFILE_MALE (1u << 31)
+
+static const struct BgTemplate sTestMenuBg = { .charBaseIndex = 1, .mapBaseIndex = 31 };
+static const struct WindowTemplate sTestMenuWindows[] =
+{
+    { 0, 0, 0, 30, 4, 1, 2 },
+    DUMMY_WIN_TEMPLATE
+};
+
+static const u8 sText_DebugMenu[] = _("デバッグ\nメニュー");
+
+static const struct WindowTemplate sTestMenuWindow = { 0, 7, 4, 16, 13, 2, 122 };
+static const u8 sText_TestProfile[] = _("フィールド はじめる");
+static const u8 sText_TestBattle[] = _("バトル デバッグ");
+static const u8 sText_TestSound[] = _("サウンド テスト");
+static const u8 sText_TestRfu[] = _("RFU テスト");
+static const u8 sText_TestMessage[] = _("メッセージ テスト");
+static const u8 sText_TestRecoverSave[] = _("セーブ ふっきゅう");
+static const u8 sText_TestRecoverPc[] = _("PCどうぐ ふっきゅう");
+
+static const struct ListMenuItem sTestMenuItems[] =
+{
+    { sText_TestProfile, TEST_MENU_PROFILE },
+    { sText_TestBattle, TEST_MENU_BATTLE },
+    { sText_TestSound, TEST_MENU_SOUND },
+    { sText_TestRfu, TEST_MENU_RFU },
+    { sText_TestMessage, TEST_MENU_MESSAGE },
+    { sText_TestRecoverSave, TEST_MENU_RECOVER_SAVE },
+    { sText_TestRecoverPc, TEST_MENU_RECOVER_PC },
+};
+
+static const struct ListMenuTemplate sTestMenuList =
+{
+    .items = sTestMenuItems,
+    .itemPrintFunc = NULL,
+    .totalItems = ARRAY_COUNT(sTestMenuItems),
+    .maxShowed = 7,
+    .header_X = 2,
+    .item_X = 12,
+    .cursor_X = 2,
+    .upText_Y = 2,
+    .cursorPal = 2,
+    .fillValue = 1,
+    .cursorShadowPal = 3,
+    .lettersSpacing = 1,
+    .itemVerticalPadding = 2,
+    .scrollMultiple = LIST_NO_MULTIPLE_SCROLL,
+    .fontId = FONT_NORMAL,
+    .cursorKind = 3,
+};
+
+static const struct WindowTemplate sTestProfilesWindow = { 0, 7, 4, 16, 15, 2, 330 };
+static const u8 sText_TestProfile0[] = _("マスダ ジュンイチ");
+static const u8 sText_TestProfile1[] = _("イチノセ ゴウ");
+static const u8 sText_TestProfile2[] = _("ソガベ ヒサシ");
+static const u8 sText_TestProfile3[] = _("モリ アキト");
+static const u8 sText_TestProfile4[] = _("ナカムラ ヒロユキ");
+static const u8 sText_TestProfile5[] = _("タヤ マサオ");
+static const u8 sText_TestProfile6[] = _("ノハラ サトシ");
+static const u8 sText_TestProfile7[] = _("イワサワ ミユキ");
+static const u8 sText_TestProfile8[] = _("ゴトウ ダイスケ");
+static const u8 sText_TestProfile9[] = _("ニシノ コウジ");
+static const u8 sText_TestProfile10[] = _("オオタ テツジ");
+static const u8 sText_TestProfile11[] = _("サトウ ヒトミ");
+static const u8 sText_TestProfile12[] = _("オオモリ シゲル");
+static const u8 sText_TestProfile13[] = _("タカハシ タダシ");
+static const u8 sText_TestProfile14[] = _("ウンノ タカオ");
+static const u8 sText_TestProfile15[] = _("イワシタ アスカ");
+static const u8 sText_TestProfile16[] = _("エオ カナコ");
+static const u8 sText_TestProfile17[] = _("トミタ アイミ");
+static const u8 sText_TestProfile18[] = _("フチノ ヒロキ");
+static const u8 sText_TestProfile19[] = _("タマダ ソウスケ");
+
+static const struct ListMenuItem sTestProfilesItems[] =
+{
+    { sText_TestProfile0, PROFILE_MALE | 0 },
+    { sText_TestProfile1, PROFILE_MALE | 1 },
+    { sText_TestProfile2, PROFILE_MALE | 2 },
+    { sText_TestProfile3, PROFILE_MALE | 3 },
+    { sText_TestProfile4, PROFILE_MALE | 4 },
+    { sText_TestProfile5, PROFILE_MALE | 5 },
+    { sText_TestProfile6, PROFILE_MALE | 6 },
+    { sText_TestProfile7, 7 },
+    { sText_TestProfile8, PROFILE_MALE | 8 },
+    { sText_TestProfile9, PROFILE_MALE | 9 },
+    { sText_TestProfile10, PROFILE_MALE | 10 },
+    { sText_TestProfile11, 11 },
+    { sText_TestProfile12, PROFILE_MALE | 12 },
+    { sText_TestProfile13, PROFILE_MALE | 13 },
+    { sText_TestProfile14, PROFILE_MALE | 14 },
+    { sText_TestProfile15, 15 },
+    { sText_TestProfile16, 16 },
+    { sText_TestProfile17, 17 },
+    { sText_TestProfile18, PROFILE_MALE | 18 },
+    { sText_TestProfile19, PROFILE_MALE | 19 },
+};
+
+static const struct ListMenuTemplate sTestProfilesList =
+{
+    .items = sTestProfilesItems,
+    .itemPrintFunc = PrintDebugProfileColor,
+    .totalItems = ARRAY_COUNT(sTestProfilesItems),
+    .maxShowed = 8,
+    .header_X = 2,
+    .item_X = 12,
+    .cursor_X = 2,
+    .upText_Y = 2,
+    .cursorPal = 2,
+    .fillValue = 1,
+    .cursorShadowPal = 3,
+    .lettersSpacing = 1,
+    .itemVerticalPadding = 2,
+    .scrollMultiple = LIST_MULTIPLE_SCROLL_DPAD,
+    .fontId = FONT_NORMAL,
+    .cursorKind = 2,
+};
+
+static const u16 sTestMenuPalette[6 * 16] = { RGB_BLACK, RGB(15, 19, 12), RGB_WHITE, RGB(10, 10, 10) };
+static const char sDebugTransferDate[] = "2003 12 08 18:55";
+
+#define tState data[0]
+
+static void VBlankCB_DebugTestMenu(void)
+{
+    ProcessSpriteCopyRequests();
+    LoadOam();
+    TransferPlttBuffer();
+}
+
+void CB2_InitDebugTestMenu(void)
+{
+    u8 taskId;
+
+    m4aSoundVSyncOff();
+    SetVBlankCallback(NULL);
+    DmaFill32(3, 0, VRAM, VRAM_SIZE);
+    DmaFill32(3, 0, PLTT, PLTT_SIZE);
+    ResetPaletteFade();
+    ResetSpriteData();
+    ResetTasks();
+    ScanlineEffect_Stop();
+    InitHeap(gHeap, HEAP_SIZE);
+    ResetBgsAndClearDma3BusyFlags(0);
+    InitBgsFromTemplates(0, &sTestMenuBg, 1);
+    ChangeBgX(0, 0, BG_COORD_SET);
+    ChangeBgY(0, 0, BG_COORD_SET);
+    InitWindows(sTestMenuWindows);
+    DeactivateAllTextPrinters();
+    LoadPalette(sTestMenuPalette, 16, 32);
+    LoadPalette(gStandardMenuPalette, 32, 32);
+    m4aSoundVSyncOn();
+    SetVBlankCallback(VBlankCB_DebugTestMenu);
+    EnableInterrupts(INTR_FLAG_VBLANK);
+    SetGpuReg(REG_OFFSET_DISPCNT, DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP);
+    taskId = CreateTask(Task_DebugTestMenu, 0);
+    gTasks[taskId].tState = TEST_MENU_INIT;
+    SetMainCallback2(CB2_DebugTestMenu);
+}
+
+static void CB2_DebugTestMenu(void)
+{
+    RunTasks();
+    RunTextPrinters();
+    AnimateSprites();
+    BuildOamBuffer();
+}
+
+static void Task_DebugTestMenu(u8 taskId)
+{
+    s32 result;
+    u32 i;
+
+    switch (gTasks[taskId].tState)
+    {
+    case TEST_MENU_INIT:
+        FillWindowPixelBuffer(0, PIXEL_FILL(1));
+        AddTextPrinterParameterized(0, FONT_NORMAL, sText_DebugMenu, 2, 2, TEXT_SKIP_DRAW, NULL);
+        PrintDebugBuildDate();
+        PrintDebugTransferDate();
+        PutWindowTilemap(0);
+        CopyWindowToVram(0, COPYWIN_FULL);
+        gTasks[taskId].data[1] = 0;
+        gTasks[taskId].data[2] = 0;
+        gTasks[taskId].tState++;
+        break;
+    case TEST_MENU_FADE_IN:
+        if (!IsDma3ManagerBusyWithBgCopy())
+        {
+            ShowBg(0);
+            BeginNormalPaletteFade(PALETTES_ALL, 0, 16, 0, RGB_BLACK);
+            gTasks[taskId].tState++;
+        }
+        break;
+    case TEST_MENU_WAIT_FADE:
+        if (!UpdatePaletteFade())
+            gTasks[taskId].tState++;
+        break;
+    case TEST_MENU_MAIN:
+        result = DoMysteryGiftListMenu(&sTestMenuWindow, &sTestMenuList, 0, 0, 0);
+        if (result == LIST_NOTHING_CHOSEN)
+            break;
+        if (result == LIST_CANCEL)
+            gTasks[taskId].tState = TEST_MENU_TITLE;
+        else
+            gTasks[taskId].tState = result;
+        break;
+    case TEST_MENU_PROFILE:
+        result = DoMysteryGiftListMenu(&sTestProfilesWindow, &sTestProfilesList, 0, 0, 0);
+        if (result == LIST_NOTHING_CHOSEN)
+            break;
+        if (result == LIST_CANCEL)
+        {
+            gTasks[taskId].tState = TEST_MENU_MAIN;
+            break;
+        }
+        if (result < 0)
+            gSaveBlock2Ptr->playerGender = MALE;
+        else
+            gSaveBlock2Ptr->playerGender = FEMALE;
+        SetDebugPlayerName(result);
+        Debug_NewGameInit(FALSE);
+        ApplyDebugProfile(result);
+        gTasks[taskId].tState = TEST_MENU_FIELD;
+        break;
+    case TEST_MENU_TITLE:
+        SetMainCallback2(CB2_InitTitleScreen);
+        DestroyDebugTestMenu(taskId);
+        break;
+    case TEST_MENU_FIELD:
+        SetMainCallback2(CB2_DebugFieldStart);
+        DestroyDebugTestMenu(taskId);
+        break;
+    case TEST_MENU_BATTLE:
+        SetMainCallback2(CB2_StartDebugBattlePartyEditor);
+        DestroyDebugTestMenu(taskId);
+        break;
+    case TEST_MENU_SOUND:
+        SetMainCallback2(CB2_InitSoundTest);
+        DestroyDebugTestMenu(taskId);
+        break;
+    case TEST_MENU_RFU:
+        SetMainCallback2(Debug_RfuIdle);
+        DestroyDebugTestMenu(taskId);
+        break;
+    case TEST_MENU_MESSAGE:
+        SetMainCallback2(CB2_InitBattleMessageTest);
+        DestroyDebugTestMenu(taskId);
+        break;
+    case TEST_MENU_RECOVER_SAVE:
+        SetSaveBlocksPointers();
+        ResetMenuAndMonGlobals();
+        Save_ResetSaveCounters();
+        Debug_LoadGameSave();
+        if (gSaveFileStatus == SAVE_STATUS_OK || gSaveFileStatus == SAVE_STATUS_ERROR)
+            TrySavingData(SAVE_NORMAL);
+        gTasks[taskId].tState = TEST_MENU_MAIN;
+        break;
+    case TEST_MENU_RECOVER_PC:
+        SetSaveBlocksPointers();
+        ResetMenuAndMonGlobals();
+        Save_ResetSaveCounters();
+        LoadGameSave(SAVE_NORMAL);
+        if (gSaveFileStatus == SAVE_STATUS_OK || gSaveFileStatus == SAVE_STATUS_ERROR)
+        {
+            for (i = 0; i < PC_ITEMS_COUNT; i++)
+                ApplyNewEncryptionKeyToHword(&gSaveBlock1Ptr->pcItems[i].quantity, 0);
+            TrySavingData(SAVE_NORMAL);
+        }
+        gTasks[taskId].tState = TEST_MENU_MAIN;
+        break;
+    }
+}
+
+#undef tState
+
+static void DestroyDebugTestMenu(u8 taskId)
+{
+    FreeAllWindowBuffers();
+    DestroyTask(taskId);
+}
+
+static void PrintDebugProfileColor(u8 windowId, u32 itemId, u8 y)
+{
+    if (itemId & PROFILE_MALE)
+        ListMenuOverrideSetColors(8, 1, 9);
+    else
+        ListMenuOverrideSetColors(4, 1, 5);
+}
+
+static void SetDebugPlayerName(u8 profile)
+{
+    const u8 *name = sTestProfilesItems[profile].label;
+
+    while (*name != CHAR_SPACE)
+        name++;
+    name++;
+    StringCopy(gSaveBlock2Ptr->playerName, name);
+}
+
+static void ApplyDebugProfile(u8 profile)
+{
+    SetDebugPlayerMoves();
+    switch (profile)
+    {
+    case 0:
+        ScriptGiveMon(SPECIES_RATICATE, 5, ITEM_NONE, 0, 0, 0);
+        AddBagItem(ITEM_MASTER_BALL, 99);
+        AddBagItem(ITEM_POKE_BALL, 99);
+        AddBagItem(ITEM_BICYCLE, 1);
+        AddBagItem(ITEM_SUPER_ROD, 1);
+        AddBagItem(ITEM_EXP_SHARE, 10);
+        Debug_InitFirstStorageBoxMon();
+        break;
+    case 5:
+        ScriptGiveMon(SPECIES_METAPOD, 5, ITEM_NONE, 0, 0, 0);
+        ScriptGiveMon(SPECIES_EKANS, 5, ITEM_NONE, 0, 0, 0);
+        ScriptGiveMon(SPECIES_CHARIZARD, 99, ITEM_NONE, 0, 0, 0);
+        ScriptGiveMon(SPECIES_SPEAROW, 2, ITEM_NONE, 0, 0, 0);
+        AddBagItem(ITEM_MASTER_BALL, 99);
+        AddBagItem(ITEM_VS_SEEKER, 1);
+        AddBagItem(ITEM_BICYCLE, 1);
+        AddBagItem(ITEM_SUPER_ROD, 1);
+        AddBagItem(ITEM_PROTEIN, 1);
+        AddBagItem(ITEM_EXP_SHARE, 10);
+        break;
+    case 1:
+    case 2:
+    case 3:
+    case 4:
+    case 6:
+    case 7:
+    case 8:
+    case 9:
+    case 10:
+    case 11:
+    case 12:
+    case 13:
+    case 14:
+    case 15:
+    case 16:
+    case 17:
+    case 18:
+        break;
+    }
+}
+
+static void SetDebugPlayerMove(s32 slot, u16 move)
+{
+    SetMonData(&gPlayerParty[0], MON_DATA_MOVE1 + slot, &move);
+    SetMonData(&gPlayerParty[0], MON_DATA_PP1 + slot, &gBattleMoves[move].pp);
+}
+
+static void SetDebugPlayerMoves(void)
+{
+    SetDebugPlayerMove(0, MOVE_LEAF_BLADE);
+    SetDebugPlayerMove(1, MOVE_SURF);
+    SetDebugPlayerMove(2, MOVE_PSYCHIC);
+    SetDebugPlayerMove(3, MOVE_FALSE_SWIPE);
+}
+
+static void FormatDebugDate(const char *src, u8 *dst)
+{
+    u16 year = 0;
+    u16 month, day, hour, minute;
+    s32 i;
+
+    for (i = 0; i < 2; i++)
+    {
+        year *= 10;
+        year += src[i + 2] - '0';
+    }
+    month = (src[5] - '0') * 10 + (src[6] - '0');
+    day = (src[8] - '0') * 10 + (src[9] - '0');
+    hour = (src[11] - '0') * 10 + (src[12] - '0');
+    minute = (src[14] - '0') * 10 + (src[15] - '0');
+
+    dst = ConvertIntToDecimalStringN(dst, year, STR_CONV_MODE_LEADING_ZEROS, 2);
+    *dst++ = CHAR_SLASH;
+    dst = ConvertIntToDecimalStringN(dst, month, STR_CONV_MODE_LEADING_ZEROS, 2);
+    *dst++ = CHAR_SLASH;
+    dst = ConvertIntToDecimalStringN(dst, day, STR_CONV_MODE_LEADING_ZEROS, 2);
+    *dst++ = CHAR_SPACE;
+    dst = ConvertIntToDecimalStringN(dst, hour, STR_CONV_MODE_LEADING_ZEROS, 2);
+    *dst++ = CHAR_COLON;
+    ConvertIntToDecimalStringN(dst, minute, STR_CONV_MODE_LEADING_ZEROS, 2);
+}
+
+static void PrintDebugBuildDate(void)
+{
+    u8 label[] = _("さくせい");
+
+    AddTextPrinterParameterized(0, FONT_SMALL, label, 80, 2, TEXT_SKIP_DRAW, NULL);
+    FormatDebugDate(BuildDateTime, gStringVar4);
+    AddTextPrinterParameterized(0, FONT_SMALL, gStringVar4, 120, 2, TEXT_SKIP_DRAW, NULL);
+}
+
+static void PrintDebugTransferDate(void)
+{
+    u8 label[] = _("ひきつぎ");
+
+    AddTextPrinterParameterized(0, FONT_SMALL, label, 80, 18, TEXT_SKIP_DRAW, NULL);
+    FormatDebugDate(sDebugTransferDate, gStringVar4);
+    AddTextPrinterParameterized(0, FONT_SMALL, gStringVar4, 120, 18, TEXT_SKIP_DRAW, NULL);
+}
+#endif
+
 const struct Coords32 gDirectionToVectors[] = 
 {
     [DIR_NONE]      = { 0,  0},
@@ -1539,6 +2011,26 @@ void CB2_NewGame(void)
     SetMainCallback2(CB2_Overworld);
 }
 
+#if DEBUG
+void CB2_DebugFieldStart(void)
+{
+    FieldClearVBlankHBlankCallbacks();
+    StopMapMusic();
+    ResetSafariZoneFlag_();
+    ResetInitialPlayerAvatarState();
+    PlayTimeCounter_Start();
+    ScriptContext_Init();
+    UnlockPlayerFieldControls();
+    gFieldCallback = FieldCB_WarpExitFadeFromBlack;
+    gFieldCallback2 = NULL;
+    DoMapLoadLoop(&gMain.state);
+    SetFieldVBlankCallback();
+    SetMainCallback1(CB1_Overworld);
+    SetMainCallback2(CB2_Overworld);
+    gHelpSystemEnabled = TRUE;
+}
+#endif
+
 void CB2_WhiteOut(void)
 {
     u8 val;
@@ -1689,6 +2181,10 @@ void CB2_ContinueSavedGame(void)
 {
     FieldClearVBlankHBlankCallbacks();
     StopMapMusic();
+#if DEBUG
+    if (JOY_HELD(R_BUTTON))
+        gIsDebugMode = TRUE;
+#endif
     ResetSafariZoneFlag_();
     LoadSaveblockMapHeader();
     LoadSaveblockObjEventScripts();
@@ -2320,6 +2816,10 @@ void CB2_EnterFieldFromQuestLog(void)
     FieldClearVBlankHBlankCallbacks();
     StopMapMusic();
     gGlobalFieldTintMode = QL_TINT_BACKUP_GRAYSCALE;
+#if DEBUG
+    if (JOY_HELD(R_BUTTON))
+        gIsDebugMode = TRUE;
+#endif
     ResetSafariZoneFlag_();
     LoadSaveblockMapHeader();
     LoadSaveblockObjEventScripts();

@@ -363,7 +363,7 @@ static u8 GetNumUnlockedTrendySayings(void)
     return numAdditionalPhrasesUnlocked;
 }
 
-static u16 UnlockRandomTrendySaying(void)
+u16 UnlockRandomTrendySaying(void)
 {
     u16 i;
     u16 additionalPhraseId;

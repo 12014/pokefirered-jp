@@ -965,7 +965,11 @@ static void CB2_CreateTradeMenu(void)
             {
                 gMain.state++;
                 LoadWirelessStatusIndicatorSpriteGfx();
+#if DEBUG
+                CreateWirelessStatusIndicatorSprite(230, 8);
+#else
                 CreateWirelessStatusIndicatorSprite(0, 0);
+#endif
             }
         }
         else
@@ -1167,7 +1171,11 @@ void CB2_ReturnToTradeMenuFromSummary(void)
         if (gWirelessCommType != 0)
         {
             LoadWirelessStatusIndicatorSpriteGfx();
+#if DEBUG
+            CreateWirelessStatusIndicatorSprite(230, 8);
+#else
             CreateWirelessStatusIndicatorSprite(0, 0);
+#endif
         }
         gMain.state++;
         break;

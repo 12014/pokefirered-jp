@@ -7,6 +7,9 @@
 #include "event_data.h"
 #include "item.h"
 #include "link.h"
+#if DEBUG
+#include "link_rfu.h"
+#endif
 #include "link_rfu.h"
 #include "menu.h"
 #include "minigame_countdown.h"
@@ -193,6 +196,10 @@ struct PokemonJumpGfx
     struct Sprite *vineSprites[VINE_SPRITES_PER_SIDE * 2];
     u8 unused3[12];
     u8 monSpriteSubpriorities[MAX_RFU_PLAYERS];
+#if DEBUG
+    u16 recvTimer;
+    u16 recvCount;
+#endif
 };
 
 struct PokemonJump_CommData
@@ -262,6 +269,13 @@ struct PokemonJump
     struct PokemonJump_MonInfo monInfo[MAX_RFU_PLAYERS];
     struct PokemonJump_Player players[MAX_RFU_PLAYERS];
     struct PokemonJump_Player *player;
+#if DEBUG
+    bool32 ignoreHits;
+    u32 unusedDebug1;
+    bool32 isSpinarak;
+    u32 unusedDebug2;
+    u32 unusedDebug3;
+#endif
 };
 
 static void Task_StaticCountdown(u8 taskId);
@@ -356,6 +370,9 @@ static void DoPokeJumpCountdown(void);
 static u32 AddMessageWindow(u32 left, u32 top, u32 width, u32 height);
 static void CreatePokeJumpYesNoMenu(u16 left, u16 top, u8 cursorPos);
 static void PrintScoreSuffixes(void);
+#if DEBUG
+static void PrintLinkStats(void);
+#endif
 static void CreateJumpMonSprites(void);
 static void InitDigitPrinters(void);
 static void AddPlayerNameWindows(void);
@@ -896,6 +913,9 @@ void StartPokemonJump(u16 partyId, MainCallback exitCallback)
 
 static void FreePokemonJump(void)
 {
+#if DEBUG
+    gEnableFrameDropSound = FALSE;
+#endif
     FreeWindowsAndDigitObj();
     Free(sPokemonJump);
 }
@@ -909,6 +929,14 @@ static void InitGame(struct PokemonJump *jump)
     ResetForNewGame(jump);
     if (jump->numPlayers == MAX_RFU_PLAYERS)
         IncrementGamesWithMaxPlayers();
+#if DEBUG
+    jump->ignoreHits = FALSE;
+    jump->unusedDebug1 = 0;
+    jump->unusedDebug2 = 0;
+    jump->isSpinarak = FALSE;
+    if (jump->monInfo[jump->multiplayerId].species == SPECIES_SPINARAK)
+        jump->isSpinarak = TRUE;
+#endif
 }
 
 static void ResetForNewGame(struct PokemonJump *jump)
@@ -1098,10 +1126,27 @@ static void SetLinkTimeInterval(int intervalId)
     }
 }
 
+#if DEBUG
+#define TOGGLE_IGNORE_HITS 0x1234
+#endif
 static void SetFunc_Leader(u8 funcId)
 {
     int i;
 
+#if DEBUG
+    if (sPokemonJump->comm.funcId == FUNC_WAIT_ROUND)
+    {
+        if (JOY_HELD(R_BUTTON))
+        {
+            sPokemonJump->ignoreHits ^= TRUE;
+            sPokemonJump->comm.data = TOGGLE_IGNORE_HITS;
+        }
+        else
+        {
+            sPokemonJump->comm.data = 0;
+        }
+    }
+#endif
     sPokemonJump->comm.funcId = funcId;
     sPokemonJump->mainState = 0;
     sPokemonJump->helperState = 0;
@@ -1153,6 +1198,12 @@ static bool32 (* const sPokeJumpLeaderFuncs[])(void) =
 static void Task_PokemonJump_Leader(u8 taskId)
 {
     RecvLinkData_Leader();
+#if DEBUG
+    DigitObjUtil_PrintNumOn(10, sPokemonJump->comm.funcId);
+    DigitObjUtil_PrintNumOn(11, !sPokemonJump->funcActive);
+    DigitObjUtil_PrintNumOn(12, !sPokemonJump->linkTimer);
+    DigitObjUtil_PrintNumOn(14, sPokemonJump->comm.data);
+#endif
     TryUpdateScore();
     if (!sPokemonJump->funcActive && sPokemonJump->allPlayersReady)
     {
@@ -1169,6 +1220,9 @@ static void Task_PokemonJump_Leader(u8 taskId)
         }
     }
 
+#if DEBUG
+    PrintLinkStats();
+#endif
     UpdateGame();
     SendLinkData_Leader();
 }
@@ -1206,6 +1260,10 @@ static void RecvLinkData_Member(void)
         if (sPokemonJump->players[sPokemonJump->multiplayerId].funcFinished == TRUE
          && leaderData.funcId != sPokemonJump->comm.funcId)
         {
+#if DEBUG
+            if (sPokemonJump->comm.funcId == FUNC_WAIT_ROUND && leaderData.data == TOGGLE_IGNORE_HITS)
+                sPokemonJump->ignoreHits ^= TRUE;
+#endif
             SetFunc_Member(leaderData.funcId);
         }
 
@@ -1252,6 +1310,12 @@ static bool32 (* const sPokeJumpMemberFuncs[])(void) =
 static void Task_PokemonJump_Member(u8 taskId)
 {
     RecvLinkData_Member();
+#if DEBUG
+    DigitObjUtil_PrintNumOn(10, sPokemonJump->comm.funcId);
+    DigitObjUtil_PrintNumOn(11, sPokemonJump->player->funcFinished);
+    DigitObjUtil_PrintNumOn(12, !sPokemonJump->linkTimer);
+    DigitObjUtil_PrintNumOn(14, sPokemonJump->comm.data);
+#endif
     if (sPokemonJump->funcActive)
     {
         if (!sPokeJumpMemberFuncs[sPokemonJump->comm.funcId]())
@@ -1262,6 +1326,9 @@ static void Task_PokemonJump_Member(u8 taskId)
         }
     }
 
+#if DEBUG
+    PrintLinkStats();
+#endif
     UpdateGame();
     SendLinkData_Member();
 }
@@ -2202,6 +2269,10 @@ static void SetMonStateJump(void)
 
 static void SetMonStateHit(void)
 {
+#if DEBUG
+    if (sPokemonJump->ignoreHits == TRUE)
+        return;
+#endif
     sPokemonJump->player->prevMonState = sPokemonJump->player->monState;
     sPokemonJump->player->monState = MONSTATE_HIT;
     sPokemonJump->player->jumpTimeStart = sPokemonJump->vineTimer;
@@ -2262,6 +2333,9 @@ static void HandleMonState(void)
 
     for (i = 0; i < numPlayers; i++)
     {
+#if DEBUG
+        DigitObjUtil_PrintNumOn(i + 5, sPokemonJump->players[i].jumpTimeStart);
+#endif
         switch (sPokemonJump->players[i].monState)
         {
         case MONSTATE_NORMAL:
@@ -2900,6 +2974,10 @@ static void InitPokeJumpGfx(struct PokemonJumpGfx *jumpGfx)
     jumpGfx->mainState = 0;
     jumpGfx->funcFinished = FALSE;
     jumpGfx->msgWindowId = WINDOW_NONE;
+#if DEBUG
+    jumpGfx->recvTimer = 0;
+    jumpGfx->recvCount = 0;
+#endif
 }
 
 static const u16 sInterface_Pal[] = INCBIN_U16("graphics/pokemon_jump/interface.gbapal");
@@ -3568,6 +3646,27 @@ static const s16 *const sMonXCoords[MAX_RFU_PLAYERS - 1] =
     sMonXCoords_5Players,
 };
 
+#if DEBUG
+static void PrintLinkStats(void)
+{
+    u16 count;
+
+    if (++sPokemonJumpGfx->recvTimer >= 60)
+    {
+        sPokemonJumpGfx->recvTimer = 0;
+        count = sRfuDebug.recvCount;
+        sRfuDebug.recvCount = 0;
+    }
+    else
+    {
+        count = sPokemonJumpGfx->recvCount;
+    }
+    sPokemonJumpGfx->recvCount = count;
+    DigitObjUtil_PrintNumOn(2, gRfu.sendQueue.count);
+    DigitObjUtil_PrintNumOn(3, gRfu.sendQueue.count);
+    DigitObjUtil_PrintNumOn(4, count);
+}
+#endif
 static void CreateJumpMonSprites(void)
 {
     int i, y, playersCount = GetNumPokeJumpPlayers();
@@ -3630,13 +3729,51 @@ static void InitDigitPrinters(void)
         .spritePal = &sSpritePalette_Digits,
     };
 
+#if DEBUG
+    u32 i;
+    u16 playersCount;
+    const s16 *xCoords;
+
+    DigitObjUtil_Init(15);
+#else
     DigitObjUtil_Init(NUM_WINDOWS);
+#endif
     DigitObjUtil_CreatePrinter(WIN_POINTS, 0, &template);
 
     template.oamCount = 4;
     template.x = 30;
     template.y = 6;
     DigitObjUtil_CreatePrinter(WIN_TIMES, 0, &template);
+#if DEBUG
+    playersCount = GetNumPokeJumpPlayers();
+    xCoords = sMonXCoords[playersCount - 2];
+    template.oamCount = 5;
+    for (i = 0; i < playersCount; i++)
+    {
+        template.x = *xCoords - 16;
+        template.y = 80 - (i & 1) * 16;
+        DigitObjUtil_CreatePrinter(i + 5, 0, &template);
+        xCoords++;
+    }
+
+    template.strConvMode = 2;
+    template.x = 20;
+    template.y = 20;
+    template.oamCount = 1;
+    DigitObjUtil_CreatePrinter(10, 0, &template);
+    template.x += 10;
+    template.oamCount = 1;
+    DigitObjUtil_CreatePrinter(11, 0, &template);
+    template.x += 10;
+    template.oamCount = 1;
+    DigitObjUtil_CreatePrinter(12, 0, &template);
+    template.x += 20;
+    template.oamCount = 2;
+    DigitObjUtil_CreatePrinter(13, 0, &template);
+    template.x = 160;
+    template.oamCount = 5;
+    DigitObjUtil_CreatePrinter(14, 0, &template);
+#endif
 }
 
 static void PrintScore(int num)

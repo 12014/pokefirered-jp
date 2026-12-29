@@ -8,6 +8,7 @@
 #include "scanline_effect.h"
 #include "help_system.h"
 #include "m4a.h"
+#include "berry_fix_program.h"
 
 enum {
     SCENE_ENSURE_CONNECT,
@@ -95,7 +96,12 @@ static const void *const sBerryFixGraphics[][3] = {
 extern const u8 gMultiBootProgram_BerryGlitchFix_Start[0x3BF4];
 extern const u8 gMultiBootProgram_BerryGlitchFix_End[];
 
+#if DEBUG
+#define SetScene BerryFix_SetScene
+void BerryFix_SetScene(int scene)
+#else
 static void SetScene(int scene)
+#endif
 {
     REG_DISPCNT = 0;
     REG_BG0HOFS = 0;

@@ -12,6 +12,10 @@
 // make when using an item on them in the field.
 
 static EWRAM_DATA bool32 sCancelDisabled = FALSE;
+#if DEBUG
+static EWRAM_DATA u8 sDebugCloseness = 0;
+static EWRAM_DATA bool8 sDebugOverrideCloseness = FALSE;
+#endif
 static EWRAM_DATA u8 sPSATaskId = 0;
 static EWRAM_DATA struct PokemonSpecialAnim * sPSAWork = NULL;
 
@@ -27,6 +31,16 @@ static void Task_MachineSet(u8 taskId);
 static void Task_CleanUp(u8 taskId);
 static u8 GetClosenessFromFriendship(u16 friendship);
 static u16 GetAnimTypeByItemId(u16 itemId);
+
+#if DEBUG
+void Debug_SetItemAnimCloseness(u8 closeness)
+{
+    if (closeness > 3)
+        closeness = 3;
+    sDebugOverrideCloseness = TRUE;
+    sDebugCloseness = closeness;
+}
+#endif
 
 void StartUseItemAnim_Normal(u8 slotId, u16 itemId, MainCallback callback)
 {
@@ -626,6 +640,10 @@ static u16 GetAnimTypeByItemId(u16 itemId)
 
 static u8 GetClosenessFromFriendship(u16 friendship)
 {
+#if DEBUG
+    if (sDebugOverrideCloseness)
+        return sDebugCloseness;
+#endif
     if (friendship <= 100)
         return 0;
     else if (friendship <= 150)

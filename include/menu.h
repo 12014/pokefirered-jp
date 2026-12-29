@@ -21,6 +21,9 @@ struct MenuAction
     union {
         void (*void_u8)(u8);
         u8 (*u8_void)(void);
+#if DEBUG
+        void (*void_void)(void);
+#endif
     } func;
 };
 

@@ -21,6 +21,7 @@ struct DigitObjUtilTemplate
 
 extern const u16 gMinigameDigits_Pal[];
 extern const u32 gMinigameDigits_Gfx[];
+extern const u32 gMinigameDigitsTall_Gfx[];
 
 bool32 DigitObjUtil_Init(u32 count);
 void DigitObjUtil_Free(void);

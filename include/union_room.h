@@ -88,7 +88,7 @@ struct WirelessLink_Group
     u8 unused;
     u8 listenTaskId;
     bool8 isWonderNews;
-    bool8 showListMenu; // referenced but never set
+    bool8 showListMenu; // Only set in debug builds.
     u8 refreshTimer;
     u8 delayBeforePrint;
 };

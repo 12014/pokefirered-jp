@@ -1,7 +1,7 @@
 gRfuSlotStatusUNI
-#begin ORIGINAL
+#if REVISION < 10
 gRfuSlotStatusUNIExtra
-#end
+#endif
 gRfuSlotStatusNI
 gRfuLinkStatus
 gRfuStatic

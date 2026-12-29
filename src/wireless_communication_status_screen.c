@@ -40,6 +40,10 @@ static struct
     u8 taskId;
     u8 rfuTaskId;
     u8 filler[10];
+#if DEBUG
+    bool8 showPlayerList;
+    u8 firstPlayer;
+#endif
 } * sStatusScreen;
 
 void Task_WirelessCommunicationScreen(u8 taskId);
@@ -235,6 +239,9 @@ static void CB2_InitWirelessCommunicationScreen(void)
     ChangeBgY(0, 0, BG_COORD_SET);
     ChangeBgX(1, 0, BG_COORD_SET);
     ChangeBgY(1, 0, BG_COORD_SET);
+#if DEBUG
+    SetGpuReg(REG_OFFSET_DISPCNT, DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP);
+#endif
     LoadPalette(sPalettes, BG_PLTT_ID(0), PLTT_SIZE_4BPP);
     Menu_LoadStdPalAt(BG_PLTT_ID(15));
     DynamicPlaceholderTextUtil_Reset();
@@ -297,6 +304,49 @@ static void PrintHeaderTexts(void)
     CopyWindowToVram(1, COPYWIN_GFX);
 }
 
+#if DEBUG
+static u16 ReadTrainerId(const u8 *id)
+{
+    return (id[1] << 8) | id[0];
+}
+
+static u16 ReadPartnerInfo(const u8 *info)
+{
+    return (info[1] << 8) | info[0];
+}
+
+static void PrintPlayerList(u8 taskId)
+{
+    struct WirelessLink_Group * group = (void *)gTasks[taskId].data;
+    s32 i;
+    u8 str[12];
+
+    FillWindowPixelBuffer(1, PIXEL_FILL(0));
+    for (i = 0; i < MAX_RFU_PLAYER_LIST_SIZE; i++)
+    {
+        s32 index = i + sStatusScreen->firstPlayer;
+        u8 color;
+        u32 info;
+
+        if (index == MAX_RFU_PLAYER_LIST_SIZE)
+            break;
+        if (group->playerList->players[index].groupScheduledAnim != 0)
+        {
+            color = group->playerList->players[index].groupScheduledAnim == UNION_ROOM_SPAWN_IN ? COLOR_NORMAL : COLOR_TOTAL;
+            WCSS_AddTextPrinterParameterized(1, FONT_SMALL, group->playerList->players[index].rfu.name, 0, i * 10, color);
+            ConvertIntToHexStringN(str, ReadTrainerId(group->playerList->players[index].rfu.data.compatibility.playerTrainerId), STR_CONV_MODE_LEADING_ZEROS, 4);
+            WCSS_AddTextPrinterParameterized(1, FONT_SMALL, str, 44, i * 10, color);
+            ConvertIntToHexStringN(str, group->playerList->players[index].rfu.data.activity, STR_CONV_MODE_LEADING_ZEROS, 2);
+            WCSS_AddTextPrinterParameterized(1, FONT_SMALL, str, 84, i * 10, color);
+            info = ReadPartnerInfo(group->playerList->players[index].rfu.data.partnerInfo);
+            ConvertIntToHexStringN(str, (info & 0xF) | ((info & 0xF00) >> 4), STR_CONV_MODE_LEADING_ZEROS, 4);
+            WCSS_AddTextPrinterParameterized(1, FONT_SMALL, str, 108, i * 10, color);
+        }
+    }
+    CopyWindowToVram(1, COPYWIN_GFX);
+}
+#endif
+
 #define tState data[0]
 
 void Task_WirelessCommunicationScreen(u8 taskId)
@@ -335,9 +385,27 @@ void Task_WirelessCommunicationScreen(u8 taskId)
                 else
                     WCSS_AddTextPrinterParameterized(2, FONT_NORMAL_COPY_2, gStringVar4, 0, 100, COLOR_TOTAL);
             }
+#if DEBUG
+            if (sStatusScreen->showPlayerList == TRUE)
+                PrintPlayerList(sStatusScreen->rfuTaskId);
+#endif
             PutWindowTilemap(2);
             CopyWindowToVram(2, COPYWIN_FULL);
         }
+#if DEBUG
+        if (JOY_NEW(R_BUTTON))
+        {
+            if (!sStatusScreen->showPlayerList)
+                PrintPlayerList(sStatusScreen->rfuTaskId);
+            else
+                PrintHeaderTexts();
+            sStatusScreen->showPlayerList ^= TRUE;
+        }
+        if (JOY_NEW(DPAD_UP) && sStatusScreen->firstPlayer != 0)
+            sStatusScreen->firstPlayer--;
+        if (JOY_NEW(DPAD_DOWN) && sStatusScreen->firstPlayer != 5)
+            sStatusScreen->firstPlayer++;
+#endif
 #if REVISION >= 0xA
         if (JOY_NEW(A_BUTTON) || JOY_NEW(B_BUTTON) || svc_53())
 #else

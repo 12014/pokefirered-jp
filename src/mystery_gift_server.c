@@ -1,5 +1,8 @@
 #include "global.h"
 #include "gflib.h"
+#if DEBUG
+#include "debug.h"
+#endif
 #include "script.h"
 #include "mystery_gift.h"
 #include "mystery_gift_server.h"
@@ -51,6 +54,23 @@ void MysterGiftServer_CreateForCard(void)
     MysteryGiftServer_Init(sServer, gMysteryGiftServerScript_SendWonderCard, 0, 1);
 }
 
+#if DEBUG
+void MysteryGiftServer_CreateDebug(u32 type)
+{
+    const struct MysteryGiftServerCmd *script = Debug_GetMysteryGiftServerScript(type);
+
+    sServer = AllocZeroed(sizeof(*sServer));
+    MysteryGiftServer_Init(sServer, script, 0, 1);
+}
+
+void MysteryGiftServer_CreateLocal(u32 type)
+{
+    MysteryGiftServer_CreateDebug(type);
+    sServer->isLocalLink = TRUE;
+    MysteryGiftLink_InitLocalServer(&sServer->manager);
+}
+#endif
+
 u32 MysterGiftServer_Run(u16 * endVal)
 {
     u32 result;
@@ -68,7 +88,7 @@ u32 MysterGiftServer_Run(u16 * endVal)
 
 static void MysteryGiftServer_Init(struct MysteryGiftServer * svr, const void *script, u32 sendPlayerId, u32 recvPlayerId)
 {
-    svr->unused = 0;
+    svr->isLocalLink = FALSE;
     svr->funcId = FUNC_INIT;
     svr->card = AllocZeroed(sizeof(*svr->card));
     svr->news = AllocZeroed(sizeof(*svr->news));

@@ -14,6 +14,11 @@
 #include "constants/songs.h"
 #include "constants/field_weather.h"
 #include "constants/help_system.h"
+#if DEBUG
+#include "random.h"
+#include "constants/items.h"
+#include "constants/species.h"
+#endif
 
 static EWRAM_DATA u8 sPreviousBoxOption = 0;
 static EWRAM_DATA struct ChooseBoxMenu *sChooseBoxMenu = NULL;
@@ -413,6 +418,77 @@ void ResetPokemonStorageSystem(void)
     for (boxId = 0; boxId < TOTAL_BOXES_COUNT; boxId++)
         SetBoxWallpaper(boxId, boxId % (MAX_DEFAULT_WALLPAPER + 1));
 }
+
+#if DEBUG
+const u16 gDebugStorageBoxMonSpecies[] =
+{
+    SPECIES_BULBASAUR,
+    SPECIES_IVYSAUR,
+    SPECIES_VENUSAUR,
+    SPECIES_CHARMANDER,
+    SPECIES_CHARMELEON,
+    SPECIES_CHARIZARD,
+    SPECIES_SQUIRTLE,
+    SPECIES_WARTORTLE,
+    SPECIES_BLASTOISE,
+    SPECIES_CATERPIE,
+    SPECIES_METAPOD,
+    SPECIES_BUTTERFREE,
+    SPECIES_WEEDLE,
+    SPECIES_KAKUNA,
+    SPECIES_BEEDRILL,
+    SPECIES_PIDGEY,
+    SPECIES_PIDGEOTTO,
+    SPECIES_PIDGEOT,
+    SPECIES_RATTATA,
+    SPECIES_RATICATE,
+    SPECIES_SPEAROW,
+    SPECIES_FEAROW,
+    SPECIES_EKANS,
+    SPECIES_ARBOK,
+    SPECIES_PIKACHU,
+    SPECIES_RAICHU,
+    SPECIES_SANDSHREW,
+    SPECIES_SANDSLASH,
+    SPECIES_NIDORAN_F,
+    SPECIES_NONE,
+};
+
+void Debug_InitFirstStorageBoxMon(void)
+{
+    u16 boxId;
+    u16 slot;
+    u16 speciesIndex = 0;
+    u32 otId;
+
+    for (boxId = 0, speciesIndex = 0; boxId < TOTAL_BOXES_COUNT; boxId++)
+    {
+        for (slot = 0; slot < IN_BOX_COUNT; slot++)
+        {
+            if (speciesIndex >= ARRAY_COUNT(gDebugStorageBoxMonSpecies))
+            {
+                boxId = TOTAL_BOXES_COUNT;
+                break;
+            }
+
+            otId = Random();
+            CreateBoxMonAt(boxId, slot, gDebugStorageBoxMonSpecies[speciesIndex], slot + 1, USE_RANDOM_IVS, FALSE, 0, OT_ID_PRESET, otId);
+            if (gDebugStorageBoxMonSpecies[speciesIndex] == SPECIES_NONE)
+            {
+                speciesIndex++;
+                continue;
+            }
+
+            speciesIndex++;
+            if (Random() & 1)
+            {
+                u16 item = Random() % (ITEMS_COUNT - 1);
+                SetBoxMonDataAt(boxId, slot, MON_DATA_HELD_ITEM, &item);
+            }
+        }
+    }
+}
+#endif
 
 void LoadChooseBoxMenuGfx(struct ChooseBoxMenu *menu, u16 tileTag, u16 palTag, u8 subpriority, bool32 loadPal)
 {

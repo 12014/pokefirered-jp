@@ -29,12 +29,27 @@
 #include "berry_powder.h"
 #include "pokemon_jump.h"
 #include "event_scripts.h"
+#if DEBUG
+#include "new_game.h"
+#include "script_pokemon_util.h"
+#include "start_menu.h"
+#include "constants/flags.h"
+#include "constants/items.h"
+#include "constants/species.h"
+#endif
 
 // this file's functions
 static void ResetMiniGamesResults(void);
 
 // EWRAM vars
 EWRAM_DATA bool8 gDifferentSaveFile = FALSE;
+#if DEBUG
+EWRAM_DATA bool8 gIsDebugMode = FALSE;
+#endif
+
+#if DEBUG
+#define MAX_MONEY 999999
+#endif
 
 void SetTrainerId(u32 trainerId, u8 *dst)
 {
@@ -79,6 +94,25 @@ static void ClearBattleTower(void)
     CpuFill32(0, &gSaveBlock2Ptr->battleTower, sizeof(gSaveBlock2Ptr->battleTower));
 }
 
+#if DEBUG
+void Debug_SetNextWarpDestination(void)
+{
+    u8 i;
+
+    for (i = 0; i < ARRAY_COUNT(gDebugWarpDestinations); i++)
+    {
+        if (gDebugWarpDestinations[i][0] == gSaveBlock1Ptr->location.mapGroup
+         && gDebugWarpDestinations[i][1] == gSaveBlock1Ptr->location.mapNum)
+            break;
+    }
+    i++;
+    if (i >= ARRAY_COUNT(gDebugWarpDestinations))
+        i = 0;
+
+    SetWarpDestination(gDebugWarpDestinations[i][0], gDebugWarpDestinations[i][1], WARP_ID_NONE, -1, -1);
+}
+#endif
+
 static void WarpToPlayersRoom(void)
 {
     SetWarpDestination(MAP_GROUP(PALLET_TOWN_PLAYERS_HOUSE_2F), MAP_NUM(PALLET_TOWN_PLAYERS_HOUSE_2F), -1, 6, 6);
@@ -94,6 +128,9 @@ void Sav2_ClearSetDefault(void)
 void ResetMenuAndMonGlobals(void)
 {
     gDifferentSaveFile = FALSE;
+#if DEBUG
+    gIsDebugMode = FALSE;
+#endif
     ZeroPlayerPartyMons();
     ZeroEnemyPartyMons();
     ResetBagCursorPositions();
@@ -158,3 +195,31 @@ static void ResetMiniGamesResults(void)
     ResetPokemonJumpRecords();
     CpuFill16(0, &gSaveBlock2Ptr->berryPick, sizeof(struct BerryPickingResults));
 }
+
+#if DEBUG
+static void Debug_SetRivalName(void)
+{
+    StringCopy(gSaveBlock1Ptr->rivalName, gText_DebugRivalName);
+}
+
+void Debug_NewGameInit(bool32 setKroteNickname)
+{
+    gIsDebugMode = TRUE;
+    gSaveBlock2Ptr->encryptionKey = 0;
+    Debug_SetRivalName();
+    NewGameInitData();
+    SetMoney(&gSaveBlock1Ptr->money, MAX_MONEY);
+    FlagSet(FLAG_SYS_POKEMON_GET);
+    FlagSet(FLAG_SYS_POKEDEX_GET);
+    FlagSet(FLAG_SYS_B_DASH);
+    SetDefaultOptions();
+    gSaveBlock2Ptr->optionsTextSpeed = OPTIONS_TEXT_SPEED_FAST;
+    ScriptGiveMon(SPECIES_VENUSAUR, 99, ITEM_NONE, 0, 0, 0);
+
+    if (setKroteNickname == TRUE)
+        SetMonData(&gPlayerParty[0], MON_DATA_NICKNAME, gText_DebugVenusaurNickname);
+
+    UnlockRandomTrendySaying();
+    SetHasPokedexAndPokemon();
+}
+#endif

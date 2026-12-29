@@ -386,7 +386,11 @@ void PSA_PrintMessage(u8 messageId)
     struct PokemonSpecialAnimScene * scene = PSA_GetSceneWork();
     u16 itemId = PSA_GetItemId();
     u16 strWidth = 0;
+#if DEBUG
+    u8 textSpeed = 1;
+#else
     u8 textSpeed = GetTextSpeedSetting();
+#endif
     struct Pokemon * pokemon = PSA_GetPokemon();
     u16 level;
     u8 *str;

@@ -43,6 +43,23 @@
 #define BIT_SIDE        1
 #define BIT_FLANK       2
 
+// Debug Battle Flags
+#define BATTLE_DEBUG_OVERRIDE_AI_FLAGS     (1 << 0)
+#define BATTLE_DEBUG_TARGET_PARTNER        (1 << 1)
+#define BATTLE_DEBUG_CYCLE_MOVES           (1 << 2)
+#define BATTLE_DEBUG_USE_EDITOR_SETUP      (1 << 3)
+#define BATTLE_DEBUG_OVERRIDE_TRAINER_PIC  (1 << 4)
+#define BATTLE_DEBUG_NO_TRAINER_ITEMS      (1 << 5)
+#define BATTLE_DEBUG_OBEDIENCE_LEVEL_10    (1 << 6)
+#define BATTLE_DEBUG_AUTO_ACTIONS          (1 << 7)
+#define BATTLE_DEBUG_NORMAL_DEOXYS_STATS   (1 << 8)
+#define BATTLE_DEBUG_FORCE_BRIGHT_POWDER   (1 << 26)
+#define BATTLE_DEBUG_FORCE_QUICK_CLAW      (1 << 27)
+#define BATTLE_DEBUG_FORCE_KINGS_ROCK      (1 << 28)
+#define BATTLE_DEBUG_FORCE_FOCUS_BAND      (1 << 29)
+#define BATTLE_DEBUG_FORCE_CRITICAL        (1 << 30)
+#define BATTLE_DEBUG_FORCE_LAX_INCENSE     (1u << 31)
+
 // Battle Type Flags
 #define BATTLE_TYPE_DOUBLE             (1 << 0)
 #define BATTLE_TYPE_LINK               (1 << 1)

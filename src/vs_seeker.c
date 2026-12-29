@@ -1,4 +1,7 @@
 #include "global.h"
+#if DEBUG
+#include "debug.h"
+#endif
 #include "gflib.h"
 #include "constants/songs.h"
 #include "task.h"
@@ -723,7 +726,11 @@ static void VsSeekerResetInBagStepCounter(void)
     gSaveBlock1Ptr->trainerRematchStepCounter &= 0xFF00;
 }
 
+#if DEBUG
+void VsSeekerSetStepCounterInBagFull(void)
+#else
 static void VsSeekerSetStepCounterInBagFull(void)
+#endif
 {
     gSaveBlock1Ptr->trainerRematchStepCounter &= 0xFF00;
     gSaveBlock1Ptr->trainerRematchStepCounter |= 100;
@@ -734,7 +741,11 @@ static void VsSeekerResetChargingStepCounter(void)
     gSaveBlock1Ptr->trainerRematchStepCounter &= 0x00FF;
 }
 
+#if DEBUG
+void VsSeekerSetStepCounterFullyCharged(void)
+#else
 static void VsSeekerSetStepCounterFullyCharged(void)
+#endif
 {
     gSaveBlock1Ptr->trainerRematchStepCounter &= 0x00FF;
     gSaveBlock1Ptr->trainerRematchStepCounter |= (100 << 8);

@@ -10,6 +10,9 @@
 #include "load_save.h"
 #include "new_game.h"
 #include "random.h"
+#if DEBUG
+#include "reset_save_heap.h"
+#endif
 #include "save.h"
 #include "main_menu.h"
 #include "clear_save_data_screen.h"
@@ -489,7 +492,18 @@ static void Task_TitleScreenMain(u8 taskId)
         SetTitleScreenScene(data, TITLESCREENSCENE_RUN);
     }
     else
+    {
         sSceneFuncs[tSceneNum](data);
+#if DEBUG
+        if (gMain.heldKeys == SELECT_BUTTON)
+        {
+            BeginNormalPaletteFade(PALETTES_ALL, -1, 0, 16, RGB_BLACK);
+            ScheduleStopScanlineEffect();
+            SetMainCallback2(CB2_FadeOutToDebugTestMenu);
+            SeedRngAndSetTrainerId();
+        }
+#endif
+    }
 }
 
 static void SetTitleScreenScene(s16 *data, u8 sceneNum)

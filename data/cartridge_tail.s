@@ -4,7 +4,7 @@
 gCartridgeTailData:
 	.fill 0x1662C0, 1, 0xFF
 
-	.if REVISION == 0
+	.if (REVISION == 0) && !DEBUG
 	.section .cartridge_test_pattern, "a"
 	.global gCartridgeTestPattern
 gCartridgeTestPattern:

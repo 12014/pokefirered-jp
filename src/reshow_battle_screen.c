@@ -156,7 +156,11 @@ static void CB2_ReshowBattleScreenAfterMenu(void)
         if (gWirelessCommType && gReceivedRemoteLinkPlayers)
         {
             LoadWirelessStatusIndicatorSpriteGfx();
+#if DEBUG
+            CreateWirelessStatusIndicatorSprite(230, 8);
+#else
             CreateWirelessStatusIndicatorSprite(0, 0);
+#endif
         }
         break;
     case 20:

@@ -1136,3 +1136,27 @@ void CreateDecorationShop2Menu(const u16 *itemsForSale)
     SetShopMenuCallback(ScriptContext_Enable);
 }
 
+#if DEBUG
+static const u16 sDebugShopItems[] =
+{
+    ITEM_ULTRA_BALL,
+    ITEM_GREAT_BALL,
+    ITEM_POKE_BALL,
+    ITEM_POTION,
+    ITEM_TM01,
+    ITEM_TM02,
+    ITEM_ANTIDOTE,
+    ITEM_ANTIDOTE,
+    ITEM_ANTIDOTE,
+    ITEM_ANTIDOTE,
+    ITEM_ANTIDOTE,
+    ITEM_NONE
+};
+
+static void UNUSED Debug_CreateShopMenu(void)
+{
+    SetShopItemsForSale(sDebugShopItems);
+    CreateShopMenu(MART_TYPE_DECOR2);
+    SetShopMenuCallback(NULL);
+}
+#endif

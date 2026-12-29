@@ -1,5 +1,8 @@
 #include "global.h"
 #include "gflib.h"
+#if DEBUG
+#include "debug.h"
+#endif
 #include "task.h"
 #include "scanline_effect.h"
 #include "text_window.h"
@@ -28,6 +31,9 @@ EWRAM_DATA bool8 gGiftIsFromEReader = FALSE;
 
 static void CreateMysteryGiftTask(void);
 void Task_MysteryGift(u8 taskId);
+#if DEBUG
+static void StartLocalMysteryGiftServer(bool32 isWonderNews);
+#endif
 extern void CreateEReaderTask(void);
 extern void DrawHelpMessageWindowTilesById(u8 windowId);
 
@@ -796,10 +802,22 @@ static bool32 HandleLoadWonderCardOrNews(u8 * state, bool32 isWonderNews)
     switch (*state)
     {
     case 0:
-        if (!isWonderNews)
-            WonderCard_Init(GetSavedWonderCard(), GetSavedWonderCardMetadata());
+#if DEBUG
+        if (JOY_HELD(START_BUTTON))
+        {
+            if (!isWonderNews)
+                WonderCard_Init(NULL, GetSavedWonderCardMetadata());
+            else
+                WonderNews_Init(NULL);
+        }
         else
-            WonderNews_Init(GetSavedWonderNews());
+#endif
+        {
+            if (!isWonderNews)
+                WonderCard_Init(GetSavedWonderCard(), GetSavedWonderCardMetadata());
+            else
+                WonderNews_Init(GetSavedWonderNews());
+        }
         (*state)++;
         break;
     case 1:
@@ -1115,8 +1133,67 @@ enum {
     MG_STATE_SERVER_LINK_END_WAIT,
     MG_STATE_SERVER_RESULT_MSG,
     MG_STATE_SERVER_ERROR,
+#if DEBUG
+    MG_STATE_DEBUG_SELECT_SERVER,
+    MG_STATE_DEBUG_CONNECT,
+    MG_STATE_DEBUG_WAIT,
+    MG_STATE_DEBUG_SEND,
+#endif
     MG_STATE_EXIT,
 };
+
+#if DEBUG
+static bool32 SelectDebugServer(u8 *state, u16 *type)
+{
+    switch (*state)
+    {
+    case 0:
+        *type = MES_TYPE_STAMP_1;
+        (*state)++;
+        break;
+    case 1:
+        AddTextPrinterToWindow1(Debug_GetMysteryGiftServerName(*type));
+        PlaySE(SE_SELECT);
+        (*state)++;
+        break;
+    case 2:
+        if (JOY_NEW(A_BUTTON))
+        {
+            if (Debug_HasMysteryGiftServerScript(*type))
+            {
+                (*state)++;
+                PlaySE(SE_DING_DONG);
+            }
+            else
+                PlaySE(SE_BOO);
+        }
+        else if (JOY_NEW(B_BUTTON))
+        {
+            *type = 0;
+            (*state)++;
+            PlaySE(SE_BOO);
+        }
+        else if (JOY_NEW(DPAD_LEFT))
+        {
+            if (--*type < MES_TYPE_STAMP_1)
+                *type = MES_TYPE_MAX - 1;
+            (*state)--;
+        }
+        else if (JOY_NEW(DPAD_RIGHT))
+        {
+            if (++*type >= MES_TYPE_MAX)
+                *type = MES_TYPE_STAMP_1;
+            (*state)--;
+        }
+        break;
+    case 3:
+        ClearTextWindow();
+        *state = 0;
+        return TRUE;
+    }
+    return FALSE;
+}
+#endif
 
 static void CreateMysteryGiftTask(void)
 {
@@ -1167,6 +1244,10 @@ void Task_MysteryGift(u8 taskId)
             break;
         case LIST_CANCEL:
             data->state = MG_STATE_EXIT;
+#if DEBUG
+            if (JOY_HELD(R_BUTTON))
+                data->state = MG_STATE_DEBUG_SELECT_SERVER;
+#endif
             break;
         }
         break;
@@ -1221,6 +1302,15 @@ void Task_MysteryGift(u8 taskId)
         *gStringVar2 = EOS;
         *gStringVar3 = EOS;
 
+#if DEBUG
+        if (JOY_HELD(R_BUTTON))
+        {
+            data->state = MG_STATE_CLIENT_COMMUNICATING;
+            StartLocalMysteryGiftServer(data->isWonderNews);
+            MysteryGiftClient_CreateLocal();
+            break;
+        }
+#endif
         switch (data->isWonderNews)
         {
         case FALSE:
@@ -1383,10 +1473,10 @@ void Task_MysteryGift(u8 taskId)
                 else
                     WonderNews_SetReward(WONDER_NEWS_RECV_WIRELESS);
             }
-            if (!successMsg)
-                data->state = MG_STATE_TO_MAIN_MENU;
-            else
+            if (successMsg)
                 data->state = MG_STATE_SAVE_LOAD_GIFT;
+            else
+                data->state = MG_STATE_TO_MAIN_MENU;
         }
         break;
     case MG_STATE_SAVE_LOAD_GIFT:
@@ -1592,6 +1682,51 @@ void Task_MysteryGift(u8 taskId)
         if (PrintMysteryGiftMenuMessage(&data->textState, gText_CommunicationCanceled))
             data->state = MG_STATE_TO_MAIN_MENU;
         break;
+#if DEBUG
+    case MG_STATE_DEBUG_SELECT_SERVER:
+        if (SelectDebugServer(&data->textState, &data->var))
+        {
+            if (data->var == 0)
+                data->state = MG_STATE_TO_MAIN_MENU;
+            else
+                data->state = MG_STATE_DEBUG_CONNECT;
+        }
+        break;
+    case MG_STATE_DEBUG_CONNECT:
+        if (Debug_IsWonderCardServer(data->var))
+        {
+            CreateTask_SendMysteryGift(ACTIVITY_WONDER_CARD_DUP);
+            data->isWonderNews = FALSE;
+        }
+        else
+        {
+            CreateTask_SendMysteryGift(ACTIVITY_WONDER_NEWS_DUP);
+            data->isWonderNews = TRUE;
+        }
+        data->state = MG_STATE_DEBUG_WAIT;
+        break;
+    case MG_STATE_DEBUG_WAIT:
+        if (gReceivedRemoteLinkPlayers)
+        {
+            ClearScreenInBg0(TRUE);
+            data->state = MG_STATE_DEBUG_SEND;
+        }
+        else if (gSpecialVar_Result == LINKUP_FAILED)
+        {
+            ClearScreenInBg0(TRUE);
+            data->state = MG_STATE_TO_MAIN_MENU;
+        }
+        break;
+    case MG_STATE_DEBUG_SEND:
+        *gStringVar1 = EOS;
+        *gStringVar2 = EOS;
+        *gStringVar3 = EOS;
+        AddTextPrinterToWindow1(gText_SendingWonderNews);
+        MysteryGiftServer_CreateDebug(data->var);
+        data->sourceIsFriend = FALSE;
+        data->state = MG_STATE_SERVER_LINK;
+        break;
+#endif
     case MG_STATE_EXIT:
         CloseLink();
         HelpSystem_Enable();
@@ -1606,3 +1741,29 @@ u16 GetMysteryGiftBaseBlock(void)
 {
     return 0x19B;
 }
+
+#if DEBUG
+static void Task_LocalMysteryGiftServer(u8 taskId)
+{
+    u16 endVal;
+
+    switch (MysterGiftServer_Run(&endVal))
+    {
+    case SVR_RET_UNUSED:
+    case SVR_RET_END:
+        DestroyTask(taskId);
+        break;
+    }
+}
+
+static void StartLocalMysteryGiftServer(bool32 isWonderNews)
+{
+    if (FuncIsActiveTask(Task_LocalMysteryGiftServer) == TRUE)
+        DestroyTask(FindTaskIdByFunc(Task_LocalMysteryGiftServer));
+    if (!isWonderNews)
+        MysteryGiftServer_CreateLocal(MES_TYPE_FRIEND_CARD);
+    else
+        MysteryGiftServer_CreateLocal(MES_TYPE_FRIEND_NEWS);
+    CreateTask(Task_LocalMysteryGiftServer, 0);
+}
+#endif

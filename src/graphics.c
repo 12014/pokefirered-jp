@@ -10,9 +10,9 @@ const u32 gMonPalette_CircledQuestionMark[] = INCBIN_U32("graphics/pokemon/quest
 const u32 gMonShinyPalette_CircledQuestionMark[] = INCBIN_U32("graphics/pokemon/question_mark/circled/shiny.gbapal.lz");
 
 // From Ruby.
-const u32 gUnusedGfx_OldCharmap[] = INCBIN_U32("graphics/unused/old_charmap.4bpp.lz");
-const u32 gUnusedTimemap_OldCharmap[] = INCBIN_U32("graphics/unused/old_charmap.bin.lz");
-const u32 gUnusedPal_OldCharmap[] = INCBIN_U32("graphics/unused/old_charmap.gbapal.lz");
+const u32 gDebugBattleCharmap_Gfx_lz[] = INCBIN_U32("graphics/unused/old_charmap.4bpp.lz");
+const u32 gDebugBattleCharmap_Tilemap_lz[] = INCBIN_U32("graphics/unused/old_charmap.bin.lz");
+const u32 gDebugBattleCharmap_Pal_lz[] = INCBIN_U32("graphics/unused/old_charmap.gbapal.lz");
 
 const u32 gSmokescreenImpactTiles[] = INCBIN_U32("graphics/battle_anims/sprites/smokescreen_impact.4bpp.lz");
 const u32 gSmokescreenImpactPalette[] = INCBIN_U32("graphics/battle_anims/sprites/smokescreen_impact.gbapal.lz");

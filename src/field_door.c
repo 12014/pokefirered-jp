@@ -476,6 +476,13 @@ static s8 StartDoorCloseAnimation(const struct DoorGraphics *gfx, int x, int y)
         return StartDoorAnimationTask(gfx, sDoorAnimFrames_CloseLarge, x, y);
 }
 
+#if DEBUG
+static void UNUSED Debug_FieldAnimateDoorOpen(int x, int y)
+{
+    AnimateDoorOpenInternal(sDoorGraphics, x, y);
+}
+#endif
+
 void FieldSetDoorOpened(int x, int y)
 {
     if (MetatileBehavior_IsWarpDoor_2(MapGridGetMetatileBehaviorAt((s16)x, (s16)y)))

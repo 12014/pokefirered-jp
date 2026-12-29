@@ -32,7 +32,7 @@ struct WildEncounterData
 };
 
 static EWRAM_DATA struct WildEncounterData sWildEncounterData = {};
-static EWRAM_DATA bool8 sWildEncountersDisabled = FALSE;
+EWRAM_DATA bool8 gWildEncountersDisabled = FALSE;
 
 static bool8 UnlockedTanobyOrAreNotInTanoby(void);
 static u32 GenerateUnownPersonalityByLetter(u8 letter);
@@ -65,7 +65,7 @@ static const u8 sUnownLetterSlots[][LAND_WILD_COUNT] = {
 
 void DisableWildEncounters(bool8 state)
 {
-    sWildEncountersDisabled = state;
+    gWildEncountersDisabled = state;
 }
 
 static u8 ChooseWildMonIndex_Land(void)
@@ -357,7 +357,7 @@ bool8 StandardWildEncounter(u32 currMetatileAttrs, u16 previousMetatileBehavior)
     u16 headerId;
     struct Roamer * roamer;
 
-    if (sWildEncountersDisabled == TRUE)
+    if (gWildEncountersDisabled == TRUE)
         return FALSE;
 
     headerId = GetCurrentMapWildMonHeaderId();

@@ -12,6 +12,9 @@
 #include "help_system.h"
 #include "metatile_behavior.h"
 #include "new_menu_helpers.h"
+#if DEBUG
+#include "new_game.h"
+#endif
 #include "overworld.h"
 #include "party_menu.h"
 #include "quest_log.h"
@@ -36,6 +39,9 @@ static u8 ObjectEventCB2_NoMovement2(struct ObjectEvent * object, struct Sprite 
 static bool8 TryUpdatePlayerSpinDirection(void);
 static bool8 TryInterruptObjectEventSpecialAnim(struct ObjectEvent * playerObjEvent, u8 direction);
 static void npc_clear_strange_bits(struct ObjectEvent * playerObjEvent);
+#if DEBUG
+bool8 Debug_MovePlayerFaster(u8 direction);
+#endif
 static bool8 TryDoMetatileBehaviorForcedMovement(void);
 static void MovePlayerAvatarUsingKeypadInput(u8 direction, u16 newKeys, u16 heldKeys);
 static void PlayerAllowForcedMovementIfMovingSameDirection(void);
@@ -253,6 +259,10 @@ static bool8 TryDoMetatileBehaviorForcedMovement(void)
 {
     int i;
     u8 behavior;
+#if DEBUG
+    if (gIsDebugMode != 0 && JOY_HELD(R_BUTTON))
+        return FALSE;
+#endif
     if (!(gPlayerAvatar.flags & PLAYER_AVATAR_FLAG_CONTROLLABLE))
     {
         behavior = gObjectEvents[gPlayerAvatar.objectEventId].currentMetatileBehavior;
@@ -450,6 +460,10 @@ static void (*const sPlayerNotOnBikeFuncs[])(u8, u16) = {
 
 void MovePlayerNotOnBike(u8 direction, u16 heldKeys)
 {
+#if DEBUG
+    if (gIsDebugMode != 0 && Debug_TryMovePlayerFaster(direction) != 0)
+        return;
+#endif
     sPlayerNotOnBikeFuncs[CheckMovementInputNotOnBike(direction)](direction, heldKeys);
 }
 
@@ -1044,7 +1058,7 @@ void PlayerGetDestCoords(s16 *x, s16 *y)
     *y = gObjectEvents[gPlayerAvatar.objectEventId].currentCoords.y;
 }
 
-u8 player_get_pos_including_state_based_drift(s16 *x, s16 *y)
+bool32 player_get_pos_including_state_based_drift(s16 *x, s16 *y)
 {
     struct ObjectEvent *object = &gObjectEvents[gPlayerAvatar.objectEventId];
 
@@ -1984,6 +1998,27 @@ void AlignFishingAnimationFrames(struct Sprite *playerSprite)
     if (gPlayerAvatar.flags & PLAYER_AVATAR_FLAG_SURFING)
         SetSurfBlob_PlayerOffset(gObjectEvents[gPlayerAvatar.objectEventId].fieldEffectSpriteId, 1, playerSprite->y2);
 }
+
+#if DEBUG
+bool8 Debug_TryMovePlayerFaster(u8 direction)
+{
+    if (JOY_HELD(R_BUTTON))
+        return Debug_MovePlayerFaster(direction);
+    else
+        return FALSE;
+}
+
+bool8 Debug_MovePlayerFaster(u8 direction)
+{
+    if (direction == DIR_NONE)
+        PlayerFaceDirection(gObjectEvents[gPlayerAvatar.objectEventId].movementDirection);
+    else if (gObjectEvents[gPlayerAvatar.objectEventId].trackedByCamera && !CanCameraMoveInDirection(direction))
+        PlayerOnBikeCollide(direction);
+    else
+        PlayerWalkFaster(direction);
+    return TRUE;
+}
+#endif
 
 #define tState data[0]
 #define tRotationTimer data[1]

@@ -1,6 +1,9 @@
-#begin SWITCH
+#if REVISION == 10
 sRfuAPIBuffer
-#end
+#endif
 gHostRfuGameData
+#if DEBUG
+gRfuQueueHistory
+#endif
 gRfu
 gHostRfuUsername

@@ -299,6 +299,7 @@ SECTIONS {
         src/berry_powder.o(.text);
         src/minigame_countdown.o(.text);
         src/berry_fix_program.o(.text);
+        src/debug/*.o(.text);
     } =0
 
     script_data :
@@ -597,6 +598,9 @@ SECTIONS {
         src/trainer_tower.o(.rodata);
         src/minigame_countdown.o(.rodata);
         src/berry_fix_program.o(.rodata);
+        src/battle_gfx_sfx_util.o(battle_item_data);
+        src/debug/*.o(.rodata .rodata.str1.4);
+        data/debug_mystery_event_scripts.o(.rodata);
 
         /* These should not be moved to C files */
         src/mystery_event_msg.o(.rodata);

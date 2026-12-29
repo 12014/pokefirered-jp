@@ -1,5 +1,10 @@
 #include "global.h"
 #include "gflib.h"
+#if DEBUG
+#include "digit_obj_util.h"
+#include "link.h"
+#include "link_rfu.h"
+#endif
 #include "dynamic_placeholder_text_util.h"
 #include "graphics.h"
 #include "menu.h"
@@ -53,6 +58,9 @@ struct UnionRoomChat2
     u8 bg2Buffer[BG_SCREEN_SIZE];
     u8 unk2128[0x20];
     u8 unk2148[0x20];
+#if DEBUG
+    bool32 showLinkStats;
+#endif
 };
 
 struct SubtaskInfo
@@ -75,6 +83,10 @@ struct MessageWindowInfo
 
 static EWRAM_DATA struct UnionRoomChat2 * sWork = NULL;
 
+#if DEBUG
+static void InitLinkStats(void);
+static void UpdateLinkStats(void);
+#endif
 static void InitWork(struct UnionRoomChat2 * ptr);
 static void UnionRoomChat_ResetDisplaySubtasks(void);
 static bool32 DisplaySubtask_LoadGfx(u8 *state);
@@ -206,29 +218,30 @@ static const struct WindowTemplate sWindowTemplates[] = {
     }, DUMMY_WIN_TEMPLATE
 };
 
-static const struct SubtaskInfo sSubtaskInfo[] = {
-    {CHATDISPLAYROUTINE_LOADGFX, DisplaySubtask_LoadGfx},
-    {CHATDISPLAYROUTINE_SHOWKBSWAPMENU, DisplaySubtask_PrintWin3},
-    {CHATDISPLAYROUTINE_HIDEKBSWAPMENU, DisplaySubtask_HideWin3},
-    {CHATDISPLAYROUTINE_SWITCHPAGES, DisplaySubtask_SwitchPages},
-    {CHATDISPLAYROUTINE_MOVEKBCURSOR, DisplaySubtask_MoveSelectorCursorObj},
-    {CHATDISPLAYROUTINE_SHOWQUITCHATTINGDIALOG, DisplaySubtask_ShowQuitChattingDialog},
-    {CHATDISPLAYROUTINE_DESTROYSTDMSGANDYESNO, DisplaySubtask_HideQuitChattingDialog},
-    {CHATDISPLAYROUTINE_PRINTMSG, DisplaySubtask_UpdateMessageBuffer},
-    {CHATDISPLAYROUTINE_PRINTREGISTERWHERE, DisplaySubtask_PrintRegisterWhere},
-    {CHATDISPLAYROUTINE_CANCELREGISTER, DisplaySubtask_CancelRegister},
-    {CHATDISPLAYROUTINE_RETURNTOKB, DisplaySubtask_ReturnToKeyboard},
-    {CHATDISPLAYROUTINE_SCROLLCHAT, DisplaySubtask_ScrollChat},
-    {CHATDISPLAYROUTINE_CURSORBLINK, DisplaySubtask_AnimateSelectorCursorBlink},
-    {CHATDISPLAYROUTINE_PRINTINPUTTEXT, DisplaySubtask_PrintInputText},
-    {CHATDISPLAYROUTINE_PRINTEXITINGCHAT, DisplaySubtask_PrintExitingChat},
-    {CHATDISPLAYROUTINE_PRINTLEADERLEFT, DisplaySubtask_PrintLeaderLeft},
-    {CHATDISPLAYROUTINE_ASKSAVE, DisplaySubtask_AskSave},
-    {CHATDISPLAYROUTINE_ASKOVERWRITESAVE, DisplaySubtask_AskOverwriteSave},
-    {CHATDISPLAYROUTINE_PRINTSAVING, DisplaySubtask_PrintSavingDontTurnOffPower},
-    {CHATDISPLAYROUTINE_PRINTSAVEDTHEGAME, DisplaySubtask_PrintSavedTheGame},
+#define CHAT_SUBTASKS \
+    {CHATDISPLAYROUTINE_LOADGFX, DisplaySubtask_LoadGfx}, \
+    {CHATDISPLAYROUTINE_SHOWKBSWAPMENU, DisplaySubtask_PrintWin3}, \
+    {CHATDISPLAYROUTINE_HIDEKBSWAPMENU, DisplaySubtask_HideWin3}, \
+    {CHATDISPLAYROUTINE_SWITCHPAGES, DisplaySubtask_SwitchPages}, \
+    {CHATDISPLAYROUTINE_MOVEKBCURSOR, DisplaySubtask_MoveSelectorCursorObj}, \
+    {CHATDISPLAYROUTINE_SHOWQUITCHATTINGDIALOG, DisplaySubtask_ShowQuitChattingDialog}, \
+    {CHATDISPLAYROUTINE_DESTROYSTDMSGANDYESNO, DisplaySubtask_HideQuitChattingDialog}, \
+    {CHATDISPLAYROUTINE_PRINTMSG, DisplaySubtask_UpdateMessageBuffer}, \
+    {CHATDISPLAYROUTINE_PRINTREGISTERWHERE, DisplaySubtask_PrintRegisterWhere}, \
+    {CHATDISPLAYROUTINE_CANCELREGISTER, DisplaySubtask_CancelRegister}, \
+    {CHATDISPLAYROUTINE_RETURNTOKB, DisplaySubtask_ReturnToKeyboard}, \
+    {CHATDISPLAYROUTINE_SCROLLCHAT, DisplaySubtask_ScrollChat}, \
+    {CHATDISPLAYROUTINE_CURSORBLINK, DisplaySubtask_AnimateSelectorCursorBlink}, \
+    {CHATDISPLAYROUTINE_PRINTINPUTTEXT, DisplaySubtask_PrintInputText}, \
+    {CHATDISPLAYROUTINE_PRINTEXITINGCHAT, DisplaySubtask_PrintExitingChat}, \
+    {CHATDISPLAYROUTINE_PRINTLEADERLEFT, DisplaySubtask_PrintLeaderLeft}, \
+    {CHATDISPLAYROUTINE_ASKSAVE, DisplaySubtask_AskSave}, \
+    {CHATDISPLAYROUTINE_ASKOVERWRITESAVE, DisplaySubtask_AskOverwriteSave}, \
+    {CHATDISPLAYROUTINE_PRINTSAVING, DisplaySubtask_PrintSavingDontTurnOffPower}, \
+    {CHATDISPLAYROUTINE_PRINTSAVEDTHEGAME, DisplaySubtask_PrintSavedTheGame}, \
     {CHATDISPLAYROUTINE_SHOWCONFIRMLEADERLEAVEDIALOG, DisplaySubtask_ShowConfirmLeaderLeaveDialog}
-};
+
+static const struct SubtaskInfo sSubtaskInfo[] = { CHAT_SUBTASKS };
 
 static const struct MessageWindowInfo sMessageWindowInfo[] = {
 
@@ -387,6 +400,9 @@ void UnionRoomChat_FreeGraphicsWork(void)
 
     FreeAllWindowBuffers();
     gScanlineEffect.state = 3;
+#if DEBUG
+    DigitObjUtil_Free();
+#endif
 }
 
 static void InitWork(struct UnionRoomChat2 *arg0)
@@ -394,6 +410,9 @@ static void InitWork(struct UnionRoomChat2 *arg0)
     arg0->yesNoMenuWinId = 0xFF;
     arg0->messageWindowId = 0xFF;
     arg0->curLine = 0;
+#if DEBUG
+    arg0->showLinkStats = FALSE;
+#endif
 }
 
 void UnionRoomChat_ResetDisplaySubtasks(void)
@@ -420,6 +439,9 @@ void UnionRoomChat_RunDisplaySubtasks(void)
 
     for (i = 0; i < 3; i++)
         sWork->subtasks[i].active = sWork->subtasks[i].callback(&sWork->subtasks[i].state);
+#if DEBUG
+    UpdateLinkStats();
+#endif
 }
 
 void UnionRoomChat_StartDisplaySubtask(u16 arg0, u8 arg1)
@@ -479,6 +501,9 @@ static bool32 DisplaySubtask_LoadGfx(u8 *state)
             UnionRoomChat_CreateSelectorCursorObj();
             UnionRoomChat_SpawnTextEntryPointerSprites();
             CreatePageSwitchUISprites();
+#if DEBUG
+            InitLinkStats();
+#endif
         }
         break;
     default:
@@ -1329,3 +1354,61 @@ static void FillScanlineEffectWithValue1col(s16 arg0)
     CpuFill16(arg0, gScanlineEffectRegBuffers[gScanlineEffect.srcBuffer], 0x120);
     CpuFill16(0, gScanlineEffectRegBuffers[gScanlineEffect.srcBuffer] + 0x90, 0x20);
 }
+
+#if DEBUG
+#define TAG_DIGITS 800
+
+static const struct CompressedSpriteSheet sSpriteSheet_Digits = {gMinigameDigits_Gfx, 0, TAG_DIGITS};
+static const struct SpritePalette sSpritePalette_Digits = {gMinigameDigits_Pal, TAG_DIGITS};
+
+static void InitLinkStats(void)
+{
+    struct DigitObjUtilTemplate template;
+    struct DigitObjUtilTemplate *params = &template;
+
+    params->strConvMode = 2;
+    params->shape = SPRITE_SHAPE(8x8);
+    params->size = SPRITE_SIZE(8x8);
+    params->priority = 1;
+    params->oamCount = 2;
+    params->xDelta = 8;
+    params->x = 2;
+    params->y = 0;
+    params->spriteSheet.compressed = &sSpriteSheet_Digits;
+    params->spritePal = &sSpritePalette_Digits;
+
+    DigitObjUtil_Init(3);
+    DigitObjUtil_CreatePrinter(0, 0, &template);
+    template.x += 18;
+    DigitObjUtil_CreatePrinter(1, 0, &template);
+    template.x += 18;
+    DigitObjUtil_CreatePrinter(2, 0, &template);
+    sWork->showLinkStats = TRUE;
+}
+
+static void UpdateLinkStats(void)
+{
+    if (sWork->showLinkStats)
+    {
+        DigitObjUtil_PrintNumOn(0, gRfu.sendQueue.count);
+        DigitObjUtil_PrintNumOn(1, gRfu.recvQueue.count);
+        DigitObjUtil_PrintNumOn(2, GetBlockReceivedStatus());
+    }
+}
+
+static const struct SubtaskInfo sDebugSubtaskInfo[] = { CHAT_SUBTASKS };
+
+static bool32 IsChatDisplaySubtask(bool32 (*callback)(u8 *))
+{
+    int i;
+
+    for (i = 0; i < NELEMS(sDebugSubtaskInfo); i++)
+    {
+        if (callback == sDebugSubtaskInfo[i].callback)
+            return TRUE;
+    }
+    if (callback == DisplaySubtaskDummy)
+        return TRUE;
+    return FALSE;
+}
+#endif

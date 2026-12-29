@@ -208,6 +208,22 @@ bool8 IsEscalatorMoving(void)
     }
 }
 
+#if DEBUG
+static void UNUSED Debug_StartEscalatorDown(void)
+{
+    u8 taskId = CreateEscalatorTask(FALSE);
+
+    gTasks[taskId].tPlayerX--;
+}
+
+static void UNUSED Debug_StartEscalatorUp(void)
+{
+    u8 taskId = CreateEscalatorTask(TRUE);
+
+    gTasks[taskId].tPlayerX--;
+}
+#endif
+
 #undef tState
 #undef tTransitionStage
 #undef tGoingUp

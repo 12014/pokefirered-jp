@@ -781,7 +781,11 @@ static void TrainerTowerAddFloorCleared(void)
 
 static void GetFloorAlreadyCleared(void)
 {
+#if DEBUG
+    if (((gMapHeader.mapLayoutId - LAYOUT_TRAINER_TOWER_LOBBY) - 1 >= TRAINER_TOWER.floorsCleared)
+#else
     if (((gMapHeader.mapLayoutId - LAYOUT_TRAINER_TOWER_LOBBY) - 1 == TRAINER_TOWER.floorsCleared)
+#endif
      && ((gMapHeader.mapLayoutId - LAYOUT_TRAINER_TOWER_LOBBY) <= CURR_FLOOR.floorIdx))
         gSpecialVar_Result = 0;
     else

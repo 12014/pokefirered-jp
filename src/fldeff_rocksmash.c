@@ -1,4 +1,8 @@
 #include "global.h"
+#if DEBUG
+#include "debug.h"
+#include "event_object_lock.h"
+#endif
 #include "gflib.h"
 #include "field_player_avatar.h"
 #include "field_effect.h"
@@ -102,6 +106,22 @@ static void Task_FieldEffectShowMon_Cleanup(u8 taskId)
     gPlayerAvatar.preventStep = FALSE;
     DestroyTask(taskId);
 }
+
+#if DEBUG
+void Debug_UseRockSmash(void)
+{
+    gPartyMenu.slotId = 0;
+    if (CheckObjectGraphicsInFrontOfPlayer(OBJ_EVENT_GFX_ROCK_SMASH_ROCK) == TRUE)
+    {
+        FieldCallback_UseRockSmash();
+    }
+    else
+    {
+        ClearPlayerHeldMovementAndUnfreezeObjectEvents();
+        UnlockPlayerFieldControls();
+    }
+}
+#endif
 
 bool8 SetUpFieldMove_RockSmash(void)
 {

@@ -1,4 +1,7 @@
 #include "global.h"
+#if DEBUG
+#include "debug.h"
+#endif
 #include "task.h"
 #include "help_system.h"
 #include "overworld.h"
@@ -414,8 +417,12 @@ static void EndPokedudeBattle(void)
     CB2_EndWildBattle();
 }
 
+#if DEBUG
+void StartPokedudeBattle(void)
+#else
 // Unused
 static void StartPokedudeBattle(void)
+#endif
 {
     LockPlayerFieldControls();
     FreezeObjectEvents();

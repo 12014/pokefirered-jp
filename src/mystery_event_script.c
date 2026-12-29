@@ -320,3 +320,52 @@ bool8 MEScrCmd_crc(struct ScriptContext *ctx)
     }
     return TRUE;
 }
+
+#if DEBUG
+static u32 ReadMysteryEventScriptWord(u8 *src)
+{
+    return T1_READ_32(src);
+}
+
+static void WriteMysteryEventScriptWord(u8 *dest, u32 word)
+{
+    dest[0] = word;
+    dest[1] = word >> 8;
+    dest[2] = word >> 16;
+    dest[3] = word >> 24;
+}
+
+// These helpers only handle me_checkcompat (0x11 bytes) followed by me_checksum
+// or me_crc. Both store the result, data start and data end as 32-bit words.
+bool8 TrySetMysteryEventScriptChecksum(u8 *script, const u8 *sourceScript)
+{
+    int sourceScriptAddress = (int)sourceScript;
+
+    if (script[0] == 1 && script[0x11] == 15 && !ReadMysteryEventScriptWord(script + 0x12))
+    {
+        int dataStartAddress = ReadMysteryEventScriptWord(script + 0x16) - sourceScriptAddress + (int)script;
+        int sourceDataEndAddress = ReadMysteryEventScriptWord(script + 0x1A);
+        int checksum = CalcByteArraySum((u8 *)dataStartAddress, sourceDataEndAddress - sourceScriptAddress + (int)script - dataStartAddress);
+        WriteMysteryEventScriptWord(script + 0x12, checksum);
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+bool8 TrySetMysteryEventScriptCRC(u8 *script, const u8 *sourceScript)
+{
+    int sourceScriptAddress = (int)sourceScript;
+
+    if (script[0] == 1 && script[0x11] == 16 && !ReadMysteryEventScriptWord(script + 0x12))
+    {
+        int dataStartAddress = ReadMysteryEventScriptWord(script + 0x16) - sourceScriptAddress + (int)script;
+        int sourceDataEndAddress = ReadMysteryEventScriptWord(script + 0x1A);
+        int crc = CalcCRC16((u8 *)dataStartAddress, sourceDataEndAddress - sourceScriptAddress + (int)script - dataStartAddress);
+        WriteMysteryEventScriptWord(script + 0x12, crc);
+        return TRUE;
+    }
+
+    return FALSE;
+}
+#endif

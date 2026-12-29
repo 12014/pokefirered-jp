@@ -16,6 +16,23 @@ struct SendRecvHeader
     u16 size;
 };
 
+#if DEBUG
+static EWRAM_DATA struct
+{
+    bool8 sending;
+    bool8 receiving;
+    u16 sendSize;
+    u16 recvSize;
+    const void *sendBuffer;
+    void *recvBuffer;
+} sLocalLink = {0};
+
+static bool32 MGL_LocalServerReceive(struct MysteryGiftLink *link);
+static bool32 MGL_LocalServerSend(struct MysteryGiftLink *link);
+static bool32 MGL_LocalClientReceive(struct MysteryGiftLink *link);
+static bool32 MGL_LocalClientSend(struct MysteryGiftLink *link);
+#endif
+
 static u32 MGL_Receive(struct MysteryGiftLink *);
 static u32 MGL_Send(struct MysteryGiftLink *);
 
@@ -45,6 +62,26 @@ void MysteryGiftLink_Init(struct MysteryGiftLink * link, u32 sendPlayerId, u32 r
     link->sendFunc = MGL_Send;
     link->recvFunc = MGL_Receive;
 }
+
+#if DEBUG
+void MysteryGiftLink_InitLocalServer(struct MysteryGiftLink *link)
+{
+    sLocalLink.sending = FALSE;
+    sLocalLink.receiving = FALSE;
+    sLocalLink.sendBuffer = NULL;
+    sLocalLink.recvBuffer = NULL;
+    sLocalLink.sendSize = 0;
+    sLocalLink.recvSize = 0;
+    link->sendFunc = MGL_LocalServerSend;
+    link->recvFunc = MGL_LocalServerReceive;
+}
+
+void MysteryGiftLink_InitLocalClient(struct MysteryGiftLink *link)
+{
+    link->sendFunc = MGL_LocalClientSend;
+    link->recvFunc = MGL_LocalClientReceive;
+}
+#endif
 
 void MysteryGiftLink_InitSend(struct MysteryGiftLink * link, u32 ident, const void *src, u32 size)
 {
@@ -213,3 +250,66 @@ static bool32 MGL_Send(struct MysteryGiftLink * link)
 
     return FALSE;
 }
+
+#if DEBUG
+static bool32 MGL_LocalServerReceive(struct MysteryGiftLink *link)
+{
+    switch (link->state)
+    {
+    case 0:
+        sLocalLink.receiving = TRUE;
+        sLocalLink.recvBuffer = link->recvBuffer;
+        link->state = 1;
+        break;
+    case 1:
+        if (!sLocalLink.receiving)
+        {
+            link->state = 0;
+            return TRUE;
+        }
+        break;
+    }
+    return FALSE;
+}
+
+static bool32 MGL_LocalServerSend(struct MysteryGiftLink *link)
+{
+    switch (link->state)
+    {
+    case 0:
+        sLocalLink.sending = TRUE;
+        sLocalLink.sendBuffer = link->sendBuffer;
+        sLocalLink.sendSize = link->sendSize;
+        link->state = 1;
+        break;
+    case 1:
+        if (!sLocalLink.sending)
+        {
+            link->state = 0;
+            return TRUE;
+        }
+        break;
+    }
+    return FALSE;
+}
+
+static bool32 MGL_LocalClientReceive(struct MysteryGiftLink *link)
+{
+    if (!sLocalLink.sending)
+        return FALSE;
+
+    sLocalLink.sending = FALSE;
+    memcpy(link->recvBuffer, sLocalLink.sendBuffer, sLocalLink.sendSize);
+    return TRUE;
+}
+
+static bool32 MGL_LocalClientSend(struct MysteryGiftLink *link)
+{
+    if (!sLocalLink.receiving)
+        return FALSE;
+
+    sLocalLink.receiving = FALSE;
+    memcpy(sLocalLink.recvBuffer, link->sendBuffer, link->sendSize);
+    return TRUE;
+}
+#endif

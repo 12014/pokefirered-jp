@@ -11,4 +11,8 @@
 
 void DoNamingScreen(u8 templateNum, u8 *destBuffer, u16 monSpecies, u16 monGender, u32 monPersonality, MainCallback returnCallback);
 
+#if DEBUG
+void Debug_NamingScreenPlayer(void);
+#endif
+
 #endif // GUARD_NAMING_SCREEN_H

@@ -151,6 +151,9 @@ struct IntroSequenceData
 }; // size: 0x28BC
 
 static EWRAM_DATA struct GcmbStruct sGcmb = {0};
+#if DEBUG
+static EWRAM_DATA s32 sScene1Duration = 0;
+#endif
 static EWRAM_DATA u16 sUnusedScene3Var0 = 0; // Set but never read
 static EWRAM_DATA u16 sUnusedScene3Var1 = 0; // Set but never read
 static EWRAM_DATA u16 sNidorinoJumpMult = 0;
@@ -158,6 +161,10 @@ static EWRAM_DATA u16 sNidorinoAnimDelayTime = 0;
 static EWRAM_DATA u16 sNidorinoJumpDiv = 0;
 static EWRAM_DATA u16 sNidorinoRecoilReturnTime = 0;
 static EWRAM_DATA u16 sNidorinoUnusedVar = 0; // Set but never read
+#if DEBUG
+static EWRAM_DATA u16 sScene2ForestPanDuration = 0;
+static EWRAM_DATA u16 sScene2MonPanDuration = 0;
+#endif
 static EWRAM_DATA u16 sStarSpeedX = 0;
 static EWRAM_DATA u16 sStarSpeedY = 0;
 static EWRAM_DATA u16 sStarSparklesXmodMask = 0;
@@ -1315,6 +1322,9 @@ static void IntroCB_Scene1(struct IntroSequenceData * this)
             DecompressAndCopyTileDataToVram(BG_SCENE1_GRASS, sScene1_Grass_Map, 0, 0, 1);
             ResetBgPositions();
             ShowBg(BG_SCENE1_BACKGROUND);
+#if DEBUG
+            sScene1Duration = 30;
+#endif
             this->state++;
         }
         break;
@@ -1342,7 +1352,11 @@ static void IntroCB_Scene1(struct IntroSequenceData * this)
             CreateTask(Scene1_Task_BgZoom, 0);
             Scene1_StartGrassScrolling();
         }
+#if DEBUG
+        if (this->timer >= sScene1Duration)
+#else
         if (this->timer >= 30)
+#endif
         {
             // End scene
             BlendPalettes(PALETTES_ALL & ~1, 16, RGB_WHITE);
@@ -1459,6 +1473,10 @@ static void IntroCB_Scene2(struct IntroSequenceData * this)
             CreateTask(Scene2_Task_PanForest, 0);
             Scene2_CreateMonSprites(this);
             BlendPalettes(PALETTES_ALL & ~1, 16, RGB_WHITE);
+#if DEBUG
+            sScene2ForestPanDuration = 60;
+            sScene2MonPanDuration = 60;
+#endif
             SetVBlankCallback(VBlankCB_Intro);
             this->state++;
         }
@@ -1478,7 +1496,11 @@ static void IntroCB_Scene2(struct IntroSequenceData * this)
         }
         break;
     case 4:
+#if DEBUG
+        if (++this->timer >= sScene2ForestPanDuration)
+#else
         if (++this->timer >= 60)
+#endif
         {
             this->timer = 0;
             DestroyTask(FindTaskIdByFunc(Scene2_Task_PanForest));
@@ -1500,7 +1522,11 @@ static void IntroCB_Scene2(struct IntroSequenceData * this)
         }
         break;
     case 6:
+#if DEBUG
+        if (++this->timer >= sScene2MonPanDuration)
+#else
         if (++this->timer >= 60)
+#endif
         {
             DestroyTask(FindTaskIdByFunc(Scene2_Task_PanMons));
             SetIntroCB(this, IntroCB_Scene3_Entrance);

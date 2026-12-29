@@ -3,6 +3,10 @@
 
 #include "global.h"
 
+extern const u32 gDebugBattleCharmap_Gfx_lz[];
+extern const u32 gDebugBattleCharmap_Tilemap_lz[];
+extern const u32 gDebugBattleCharmap_Pal_lz[];
+
 extern const u32 gBallGfx_Poke[];
 extern const u32 gBallPal_Poke[];
 extern const u32 gBallGfx_Great[];

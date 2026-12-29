@@ -236,6 +236,9 @@ struct DodrioGame
 }; // size = 0x3330
 
 static EWRAM_DATA struct DodrioGame * sGame = NULL;
+#if DEBUG
+static EWRAM_DATA bool32 sIgnoreMisses = FALSE;
+#endif
 static EWRAM_DATA u16 *sDodrioSpriteIds[MAX_RFU_PLAYERS] = {NULL};
 static EWRAM_DATA u16 *sCloudSpriteIds[NUM_CLOUDS] = {NULL};
 static EWRAM_DATA u16 *sBerrySpriteIds[NUM_BERRY_COLUMNS] = {NULL};
@@ -881,6 +884,10 @@ static void Task_DodrioGame_Leader(u8 taskId)
     sLeaderFuncs[sGame->funcId]();
     if (!sExitingGame)
         UpdateGame_Leader();
+#if DEBUG
+    if (JOY_NEW(R_BUTTON))
+        sIgnoreMisses = (sIgnoreMisses ^ TRUE) != 0;
+#endif
     SendLinkData_Leader();
 }
 
@@ -2094,7 +2101,12 @@ static void UpdateFallingBerries(void)
                     otherBerryMissed = TRUE;
                     sGame->playingSquishSound[i] = FALSE;
                     if (sGame->numGraySquares < NUM_STATUS_SQUARES)
-                        sGame->numGraySquares++;
+                    {
+#if DEBUG
+                        if (!sIgnoreMisses)
+#endif
+                            sGame->numGraySquares++;
+                    }
                     IncrementBerryResult(BERRY_MISSED, i, 0);
                     UpdateBerriesPickedInRow(FALSE);
                 }

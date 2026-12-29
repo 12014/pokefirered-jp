@@ -27,3 +27,15 @@ void ReloadSave(void)
     InitHeap(gHeap, HEAP_SIZE);
     SetMainCallback2(CB2_ContinueSavedGame);
 }
+
+#if DEBUG
+void CB2_FadeOutToDebugTestMenu(void)
+{
+    if (!UpdatePaletteFade())
+    {
+        SetGpuReg(REG_OFFSET_BLDCNT, 0);
+        SetSaveBlocksPointers();
+        SetMainCallback2(CB2_InitDebugTestMenu);
+    }
+}
+#endif

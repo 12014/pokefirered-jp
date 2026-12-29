@@ -1,6 +1,9 @@
 #include "global.h"
 #include "berry.h"
 #include "text.h"
+#if DEBUG
+#include "string_util.h"
+#endif
 #include "constants/items.h"
 
 static const u8 sBerryDescriptionPart1_Cheri[] = _("とても かわいい はなが さく。");
@@ -944,7 +947,10 @@ void ClearEnigmaBerries(void)
 struct ReceivedEnigmaBerry
 {
     struct Berry2 berry;
-    u8 unk_001C[0x4FA];
+    u8 pic[0x480];
+    u16 palette[16];
+    u8 description1[45];
+    u8 description2[45];
     u8 itemEffect[18];
     u8 holdEffect;
     u8 holdEffectParam;
@@ -1005,6 +1011,62 @@ static u32 GetEnigmaBerryChecksum(struct EnigmaBerry * enigmaBerry)
 
     return result;
 }
+
+#if DEBUG
+// Both tests copy 18 bytes from the seven-byte effect, including part of the next table.
+extern const u8 gDebugEnigmaBerryItemEffect[];
+
+void Debug_SetEnigmaBerry(const u8 *name, u8 holdEffect, u8 holdEffectParam)
+{
+    s32 i;
+
+    gSaveBlock1Ptr->enigmaBerry.berry = ((const struct Berry2 *)gBerries)[ITEM_CHERI_BERRY - FIRST_BERRY_INDEX];
+    StringCopy(gSaveBlock1Ptr->enigmaBerry.berry.name, name);
+    for (i = 0; i < BERRY_ITEM_EFFECT_COUNT; i++)
+        gSaveBlock1Ptr->enigmaBerry.itemEffect[i] = gDebugEnigmaBerryItemEffect[i];
+    gSaveBlock1Ptr->enigmaBerry.holdEffect = holdEffect;
+    gSaveBlock1Ptr->enigmaBerry.holdEffectParam = holdEffectParam;
+    gSaveBlock1Ptr->enigmaBerry.checksum = GetEnigmaBerryChecksum(&gSaveBlock1Ptr->enigmaBerry);
+}
+
+static const u8 sDebugBerryDescription1[] = _("そとから きた きのみ");
+static const u8 sDebugBerryDescription2[] = _("ただいま かいはつちゅう");
+
+void Debug_CreateEnigmaBerry(struct ReceivedEnigmaBerry *berry, const u8 *name, u8 holdEffect, u8 holdEffectParam)
+{
+    s32 i;
+
+    berry->berry = ((const struct Berry2 *)gBerries)[ITEM_CHERI_BERRY - FIRST_BERRY_INDEX];
+    StringCopy(berry->berry.name, name);
+    StringCopy(berry->description1, sDebugBerryDescription1);
+    StringCopy(berry->description2, sDebugBerryDescription2);
+    berry->berry.description1 = berry->description1;
+    berry->berry.description2 = berry->description2;
+    for (i = 0; i < (s32)ARRAY_COUNT(berry->pic); i++)
+        berry->pic[i] = 0;
+    {
+        u16 color = 0;
+        for (i = ARRAY_COUNT(berry->palette) - 1; i >= 0; i--)
+            berry->palette[i] = color;
+    }
+    for (i = 0; i < BERRY_ITEM_EFFECT_COUNT; i++)
+        berry->itemEffect[i] = gDebugEnigmaBerryItemEffect[i];
+    berry->holdEffect = holdEffect;
+    berry->holdEffectParam = holdEffectParam;
+    berry->checksum = GetOldEnigmaBerryChecksum(berry);
+}
+
+void Debug_SetEnigmaBerryFlavors(u8 spicy, u8 dry, u8 sweet, u8 bitter, u8 sour, u8 smoothness)
+{
+    gSaveBlock1Ptr->enigmaBerry.berry.spicy = spicy;
+    gSaveBlock1Ptr->enigmaBerry.berry.dry = dry;
+    gSaveBlock1Ptr->enigmaBerry.berry.sweet = sweet;
+    gSaveBlock1Ptr->enigmaBerry.berry.bitter = bitter;
+    gSaveBlock1Ptr->enigmaBerry.berry.sour = sour;
+    gSaveBlock1Ptr->enigmaBerry.berry.smoothness = smoothness;
+    gSaveBlock1Ptr->enigmaBerry.checksum = GetEnigmaBerryChecksum(&gSaveBlock1Ptr->enigmaBerry);
+}
+#endif
 
 bool32 IsEnigmaBerryValid(void)
 {

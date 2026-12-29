@@ -231,6 +231,29 @@ struct RfuManager
 
 extern struct RfuGameData gHostRfuGameData;
 extern u8 gHostRfuUsername[];
+struct RfuDebug
+{
+    u32 unused0;
+    u16 frameCounter;
+    u16 recvCount;
+    u8 unused1[6];
+    vu8 unkFlag;
+    bool8 childJoined;
+    u8 unused2[84];
+    u16 blockSendFailures;
+    u8 unused3[29];
+    u8 blockSendTime;
+#if DEBUG
+    u8 unused4[12];
+    u16 sendCmdHistory[16][2];
+#else
+    u8 unused4[76];
+#endif
+    u8 childStrength[RFU_CHILD_MAX];
+    u16 childTrainerIds[RFU_CHILD_MAX];
+};
+
+extern struct RfuDebug sRfuDebug;
 extern struct RfuManager gRfu;
 
 void LinkRfu_FatalError(void);
@@ -262,6 +285,10 @@ bool32 RfuMain1(void);
 bool32 RfuMain2(void);
 bool32 IsRfuRecvQueueEmpty(void);
 u32 GetRfuRecvQueueLength(void);
+#if DEBUG
+u8 GetRfuDebugByte(int slot);
+u16 GetRfuDebugHalfword(int slot);
+#endif
 void LinkRfu_Shutdown(void);
 void CreateTask_RfuIdle(void);
 bool8 Rfu_SetLinkRecovery(bool32 enable);
@@ -335,5 +362,9 @@ void RfuSoftReset(void);
 
 #include "mystery_gift_server.h"
 extern const struct MysteryGiftServerCmd gServerScript_ClientCanceledCard[];
+
+#if DEBUG
+void Debug_RfuIdle(void);
+#endif
 
 #endif //GUARD_LINK_RFU_H

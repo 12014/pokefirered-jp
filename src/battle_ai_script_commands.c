@@ -328,36 +328,22 @@ void BattleAI_SetupAIData(void)
     }
 
     // Choose proper trainer ai scripts.
-    // Fire Red, why all the returns?!?
     if (gBattleTypeFlags & BATTLE_TYPE_SAFARI)
-    {
         AI_THINKING_STRUCT->aiFlags = AI_SCRIPT_SAFARI;
-        return;
-    }
     else if (gBattleTypeFlags & BATTLE_TYPE_ROAMER)
-    {
         AI_THINKING_STRUCT->aiFlags = AI_SCRIPT_ROAMING;
-        return;
-    }
-    else if (!(gBattleTypeFlags & (BATTLE_TYPE_TRAINER_TOWER | BATTLE_TYPE_EREADER_TRAINER | BATTLE_TYPE_BATTLE_TOWER)) && (gTrainerBattleOpponent_A != TRAINER_SECRET_BASE))
-    {
-        if (gBattleTypeFlags & BATTLE_TYPE_WILD_SCRIPTED)
-        {
-            AI_THINKING_STRUCT->aiFlags = AI_SCRIPT_CHECK_BAD_MOVE;
-            return;
-        }
-        else if (gBattleTypeFlags & BATTLE_TYPE_LEGENDARY_FRLG)
-        {
-            AI_THINKING_STRUCT->aiFlags = (AI_SCRIPT_CHECK_BAD_MOVE | AI_SCRIPT_TRY_TO_FAINT | AI_SCRIPT_CHECK_VIABILITY);
-            return;
-        }
-    }
-    else
-    {
+    else if (gBattleTypeFlags & (BATTLE_TYPE_TRAINER_TOWER | BATTLE_TYPE_EREADER_TRAINER | BATTLE_TYPE_BATTLE_TOWER) || gTrainerBattleOpponent_A == TRAINER_SECRET_BASE)
         AI_THINKING_STRUCT->aiFlags = (AI_SCRIPT_CHECK_BAD_MOVE | AI_SCRIPT_TRY_TO_FAINT | AI_SCRIPT_CHECK_VIABILITY);
-        return;
-    }
-    AI_THINKING_STRUCT->aiFlags = gTrainers[gTrainerBattleOpponent_A].aiFlags;
+    else if (gBattleTypeFlags & BATTLE_TYPE_WILD_SCRIPTED)
+        AI_THINKING_STRUCT->aiFlags = AI_SCRIPT_CHECK_BAD_MOVE;
+    else if (gBattleTypeFlags & BATTLE_TYPE_LEGENDARY_FRLG)
+        AI_THINKING_STRUCT->aiFlags = (AI_SCRIPT_CHECK_BAD_MOVE | AI_SCRIPT_TRY_TO_FAINT | AI_SCRIPT_CHECK_VIABILITY);
+    else
+        AI_THINKING_STRUCT->aiFlags = gTrainers[gTrainerBattleOpponent_A].aiFlags;
+#if DEBUG
+    if (gDebugBattleFlags & BATTLE_DEBUG_OVERRIDE_AI_FLAGS)
+        AI_THINKING_STRUCT->aiFlags = gDebugBattleTrainerAiFlags;
+#endif
 }
 
 u8 BattleAI_ChooseMoveOrAction(void)

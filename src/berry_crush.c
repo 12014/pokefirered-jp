@@ -327,7 +327,7 @@ struct BerryCrushGame
     u8 mainTask;
     u8 textSpeed;
     u8 cmdState;
-    u8 unused; // Never read
+    u8 autoPressMode; // Only read in Debug
     u8 nextCmd;
     u8 afterPalFadeCmd;
     u16 cmdTimer;
@@ -620,7 +620,11 @@ static const struct WindowTemplate sWindowTemplates_Results[] = {
 
     [STATE_RESULTS_PRESSES - RESULTS_STATE_START] = {
         .bg = 0,
+#if DEBUG
+        .tilemapLeft = 1,
+#else
         .tilemapLeft = 4,
+#endif
         .tilemapTop = 2,
         .width = 22,
         .height = 16,
@@ -629,7 +633,11 @@ static const struct WindowTemplate sWindowTemplates_Results[] = {
     },
     [STATE_RESULTS_RANDOM - RESULTS_STATE_START] = {
         .bg = 0,
+#if DEBUG
+        .tilemapLeft = 1,
+#else
         .tilemapLeft = 4,
+#endif
         .tilemapTop = 2,
         .width = 22,
         .height = 16,
@@ -638,7 +646,11 @@ static const struct WindowTemplate sWindowTemplates_Results[] = {
     },
     [STATE_RESULTS_CRUSHING - RESULTS_STATE_START] = {
         .bg = 0,
+#if DEBUG
+        .tilemapLeft = 1,
+#else
         .tilemapLeft = 3,
+#endif
         .tilemapTop = 2,
         .width = 24,
         .height = 16,
@@ -1558,7 +1570,15 @@ static u32 Cmd_Countdown(struct BerryCrushGame * game, u8 *args)
         break;
     case 2:
         if (IsMinigameCountdownRunning())
+        {
+#if DEBUG
+            if (JOY_NEW(SELECT_BUTTON))
+                game->autoPressMode = 1;
+            if (JOY_NEW(START_BUTTON))
+                game->autoPressMode = 2;
+#endif
             return 0;
+        }
         Rfu_SetLinkStandbyCallback();
         break;
     case 3:
@@ -1745,6 +1765,33 @@ static void HandlePlayerInput(struct BerryCrushGame * game)
         if (game->players[game->localId].timePressingA < game->timer)
             ++game->players[game->localId].timePressingA;
     }
+
+#if DEBUG
+    if (game->autoPressMode)
+    {
+        if (game->localId != 0)
+        {
+            if (game->autoPressMode == 1)
+            {
+                if (!(game->timer & 1))
+                {
+                    game->localState.pushedAButton = TRUE;
+                    game->players[game->localId].timePressingA++;
+                }
+            }
+            else if (game->timer & 1)
+            {
+                game->localState.pushedAButton = TRUE;
+                game->players[game->localId].timePressingA++;
+            }
+        }
+        else if (game->timer & 1)
+        {
+            game->localState.pushedAButton = TRUE;
+            game->players[game->localId].timePressingA++;
+        }
+    }
+#endif
 
     // Only send data to other players if you are the leader or you pressed A
     if (game->localId != 0 && !game->localState.pushedAButton)
@@ -2958,7 +3005,7 @@ static void ResetGame(struct BerryCrushGame * game)
     u8 i = 0;
 
     IncrementGameStat(GAME_STAT_BERRY_CRUSH_POINTS);
-    game->unused = 0;
+    game->autoPressMode = 0;
     game->cmdTimer = 0;
     game->gameState = STATE_RESET;
     game->playAgainState = PLAY_AGAIN_YES;
@@ -3019,6 +3066,31 @@ static void SetPrintMessageArgs(u8 *args, u8 stringId, u8 flags, u16 waitKeys, u
 
 // GF file break
 
+#if DEBUG && REVISION < 0xA
+void InitLinkTestBG(u8 paletteNum, u8 bgNum, u8 screenBaseBlock, u8 charBaseBlock, u16 baseChar);
+void LinkTest_PrintHex(u32 num, u8 x, u8 y, u8 length);
+
+static void Task_PrintLinkStatus(u8 taskId)
+{
+    int i;
+
+    LinkTest_PrintHex(gRfu.sendQueue.count, 22, 9, 2);
+    LinkTest_PrintHex(gRfu.recvQueue.count, 25, 9, 2);
+    LinkTest_PrintHex(GetBlockReceivedStatus(), 22, 10, 2);
+    LinkTest_PrintHex(gRfuLinkStatus->connSlotFlag, 22, 11, 1);
+    LinkTest_PrintHex(gRfuLinkStatus->linkLossSlotFlag, 25, 11, 1);
+
+    for (i = 0; i < RFU_CHILD_MAX; i++)
+        LinkTest_PrintHex(gRfuLinkStatus->strength[i], 22 + 2 * i, 12, 2);
+
+    if (++sRfuDebug.frameCounter == 61)
+    {
+        LinkTest_PrintHex(sRfuDebug.recvCount, 22, 13, 2);
+        sRfuDebug.frameCounter = 0;
+        sRfuDebug.recvCount = 0;
+    }
+}
+#endif
 static s32 ShowGameDisplay(void)
 {
     struct BerryCrushGame * game = GetBerryCrushGame();
@@ -3101,6 +3173,10 @@ static s32 ShowGameDisplay(void)
         ChangeBgY(1, 0, 0);
         break;
     case 9:
+#if DEBUG && REVISION < 0xA
+        InitLinkTestBG(13, 2, 12, 0, 300);
+        CreateTask(Task_PrintLinkStatus, 15);
+#endif
         gPaletteFade.bufferTransferDisabled = FALSE;
         BlendPalettes(PALETTES_ALL, 16, RGB_BLACK);
         ShowBg(0);
@@ -3166,6 +3242,9 @@ static s32 HideGameDisplay(void)
     case 6:
         DestroyWirelessStatusIndicatorSprite();
         DestroyGameSprites(game);
+#if DEBUG && REVISION < 0xA
+        DestroyTask(FindTaskIdByFunc(Task_PrintLinkStatus));
+#endif
         DigitObjUtil_Free();
         break;
     case 7:

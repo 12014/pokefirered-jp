@@ -108,7 +108,11 @@ void LoadSpecialPokePic(const struct CompressedSpriteSheet *src, void *dest, s32
 static void DuplicateDeoxysTiles(void *pointer, s32 species)
 {
     if (species == SPECIES_DEOXYS)
+#if DEBUG && defined(LEAFGREEN)
+        CpuCopy32(pointer + 0x1000, pointer, 0x800);
+#else
         CpuCopy32(pointer + 0x800, pointer, 0x800);
+#endif
 }
 
 static void Unused_LZDecompressWramIndirect(const void **src, void *dest)

@@ -5,6 +5,9 @@
 
 void FieldCB_RushInjuredPokemonToCenter(void);
 void DoWarp(void);
+#if DEBUG
+void Debug_CycleWarpDestinationAndWarp(void);
+#endif
 void DoDiveWarp(void);
 void DoDoorWarp(void);
 

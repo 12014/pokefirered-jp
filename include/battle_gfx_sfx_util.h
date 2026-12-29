@@ -3,6 +3,9 @@
 
 void AllocateBattleSpritesData(void);
 void FreeBattleSpritesData(void);
+#if DEBUG
+void OpenDebugBattleItemMenu(void);
+#endif
 void SpriteCB_WaitForBattlerBallReleaseAnim(struct Sprite *sprite);
 void SpriteCB_TrainerSlideIn(struct Sprite *sprite);
 void InitAndLaunchChosenStatusAnimation(bool8 isStatus2, u32 status);

@@ -1,4 +1,8 @@
 #include "global.h"
+#if DEBUG
+#include "debug.h"
+#include "event_object_lock.h"
+#endif
 #include "gflib.h"
 #include "event_data.h"
 #include "event_scripts.h"
@@ -161,6 +165,22 @@ static const u16 sCaveTransitionPalette_Enter[] = INCBIN_U16("graphics/cave_tran
 static const u16 sCaveTransitionPalette_Exit[] = INCBIN_U16("graphics/cave_transition/exit.gbapal");
 static const u32 sCaveTransitionTilemap[] = INCBIN_U32("graphics/cave_transition/tilemap.bin.lz");
 static const u32 sCaveTransitionTiles[] = INCBIN_U32("graphics/cave_transition/tiles.4bpp.lz");
+
+#if DEBUG
+void Debug_UseFlash(void)
+{
+    gPartyMenu.slotId = 0;
+    if (gMapHeader.cave == TRUE && !FlagGet(FLAG_SYS_FLASH_ACTIVE))
+    {
+        FieldCallback_Flash();
+    }
+    else
+    {
+        ClearPlayerHeldMovementAndUnfreezeObjectEvents();
+        UnlockPlayerFieldControls();
+    }
+}
+#endif
 
 bool8 SetUpFieldMove_Flash(void)
 {

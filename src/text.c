@@ -101,7 +101,11 @@ const u8 gKeypadIconTiles[] = INCBIN_U8("graphics/fonts/keypad_icons.4bpp");
 
 static const u16 sFontSmallJapaneseGlyphs[] = INCBIN_U16("graphics/fonts/japanese_small.fwjpnfont");
 static const u16 sFontTallJapaneseGlyphs[] = INCBIN_U16("graphics/fonts/japanese_tall.fwjpnfont");
+#if DEBUG
+static const u16 sFontNormalJapaneseGlyphs[] = INCBIN_U16("graphics/fonts/japanese_normal_debug.fwjpnfont");
+#else
 static const u16 sFontNormalJapaneseGlyphs[] = INCBIN_U16("graphics/fonts/japanese_normal.fwjpnfont");
+#endif
 
 static const u8 sFontNormalJapaneseGlyphWidths[] =
 {
@@ -110,13 +114,21 @@ static const u8 sFontNormalJapaneseGlyphWidths[] =
     10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,
     10, 10, 10, 10, 10,  9,  9,  9,  9,  9,  9,  9,  9, 10,
     10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,
+#if DEBUG
+    10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,
+#else
     10, 10, 10, 10, 10, 10, 10, 10, 10, 10,  9, 10, 10, 10,
+#endif
     10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,
     10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,
     10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,
     10,  9,  9,  9,  9,  9,  9,  9,  9, 10, 10, 10, 10, 10,
     10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,
+#if DEBUG
+    10, 10, 10, 10, 10, 10, 10,  8,  7,  8,  8,  8,  8,  8,
+#else
     10, 10, 10, 10, 10, 10,  9,  8,  7,  8,  8,  8,  8,  8,
+#endif
      8,  8,  8,  5,  9, 10, 10, 10,  8, 10, 10, 10, 10,  8,
      8,  8, 10, 10,  8,  6,  6,  6,  6,  6,  6,  6,  6,  6,
      6,  6,  6,  6,  6,  6,  6,  6,  6,  6,  6,  6,  6,  6,
@@ -126,7 +138,11 @@ static const u8 sFontNormalJapaneseGlyphWidths[] =
      0,  0,  0,  0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,
     10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,  0
 };
+#if DEBUG
+static const u16 sFontMaleJapaneseGlyphs[] = INCBIN_U16("graphics/fonts/japanese_male_debug.fwjpnfont");
+#else
 static const u16 sFontMaleJapaneseGlyphs[] = INCBIN_U16("graphics/fonts/japanese_male.fwjpnfont");
+#endif
 static const u8 sFontMaleJapaneseGlyphWidths[] = 
 {
      0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,

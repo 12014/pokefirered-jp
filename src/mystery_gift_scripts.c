@@ -3,8 +3,8 @@
 #include "mystery_gift_client.h"
 #include "constants/mystery_gift.h"
 
-// Unreferenced
-static const u8 sText_CollectedAllStamps[] = __("カードの よみこみを\nキャンセル しました${0x00}{0x00}");
+// Sent when the client cancels the card download.
+static const u8 sText_CanceledCardDownload[] = __("カードの よみこみを\nキャンセル しました${0x00}{0x00}");
 
 //==================
 // Client scripts
@@ -124,7 +124,7 @@ static const struct MysteryGiftServerCmd sServerScript_ClientCanceledNews[] = {
 static const struct MysteryGiftServerCmd sServerScript_CantSend2[] = {
     {SVR_LOAD_CLIENT_SCRIPT, PTR_ARG(sClientScript_DynamicFailure)},
     {SVR_SEND},
-    {SVR_LOAD_MSG, 0x16, sText_CollectedAllStamps},
+    {SVR_LOAD_MSG, 0x16, sText_CanceledCardDownload},
     {SVR_SEND},
     {SVR_RECV, MG_LINKID_READY_END},
     {SVR_RETURN, SVR_MSG_CLIENT_CANCELED}
@@ -210,3 +210,7 @@ const struct MysteryGiftServerCmd gMysteryGiftServerScript_SendWonderCard[] = {
     {SVR_GOTO_IF_EQ, HAS_NO_CARD, sServerScript_SendCard},
     {SVR_GOTO, .ptr = sServerScript_HasCard} // HAS_SAME_CARD
 };
+
+#if DEBUG
+#include "data/debug/mystery_gift_scripts.h"
+#endif

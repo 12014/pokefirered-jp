@@ -1,4 +1,7 @@
 #include "global.h"
+#if DEBUG
+#include "debug.h"
+#endif
 #include "gflib.h"
 #include "decompress.h"
 #include "scanline_effect.h"
@@ -73,7 +76,9 @@ static void Task_Hof_WaitAndPrintPlayerInfo(u8 taskId);
 static void Task_Hof_ExitOnKeyPressed(u8 taskId);
 static void Task_Hof_HandlePaletteOnExit(u8 taskId);
 static void Task_Hof_HandleExit(u8 taskId);
+#if !DEBUG
 static void SetWarpsToRollCredits(void);
+#endif
 static void Task_HofPC_CopySaveData(u8 taskId);
 static void Task_HofPC_DrawSpritesPrintText(u8 taskId);
 static void Task_HofPC_PrintMonInfo(u8 taskId);
@@ -692,11 +697,28 @@ static void Task_Hof_HandleExit(u8 taskId)
         if (sHofMonPtr != NULL)
         FREE_AND_SET_NULL(sHofMonPtr);
 
+#if DEBUG
+        if (gSpecialVar_0x8004 == 0x1234 && gSpecialVar_0x8005 == 0x5678)
+        {
+            SetMainCallback2(CB2_ReturnToFieldFromDiploma);
+            gSpecialVar_0x8004 = 0;
+            gSpecialVar_0x8005 = 0;
+        }
+        else
+        {
+            SetWarpsToRollCredits();
+        }
+#else
         SetWarpsToRollCredits();
+#endif
     }
 }
 
+#if DEBUG
+void SetWarpsToRollCredits(void)
+#else
 static void SetWarpsToRollCredits(void)
+#endif
 {
     VarSet(VAR_MAP_SCENE_INDIGO_PLATEAU_EXTERIOR, 1);
     FlagSet(FLAG_DONT_SHOW_MAP_NAME_POPUP);

@@ -683,17 +683,28 @@ static const struct SpriteTemplate sSpriteTemplate_ItemIcon = {
     .callback = SpriteCallbackDummy,
 };
 
+#if DEBUG
+static const u16 sDebugItemIcon_Pal[] = INCBIN_U16("graphics/pokemon_storage/debug_item_icon.gbapal");
+static const u32 sDebugItemIcon_Gfx[] = INCBIN_U32("graphics/pokemon_storage/debug_item_icon.4bpp.lz");
+#endif
+
 void CreateItemIconSprites(void)
 {
     s32 i;
     u8 spriteId;
     struct CompressedSpriteSheet spriteSheet;
     struct SpriteTemplate spriteTemplate;
+#if !DEBUG
     static u32 sItemIconGfxBuffer[0x61];
+#endif
 
     if (gStorage->boxOption == OPTION_MOVE_ITEMS)
     {
+#if DEBUG
+        spriteSheet.data = sDebugItemIcon_Gfx;
+#else
         spriteSheet.data = sItemIconGfxBuffer;
+#endif
         spriteSheet.size = 0x200;
         spriteTemplate = sSpriteTemplate_ItemIcon;
 

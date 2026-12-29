@@ -1,4 +1,7 @@
 #include "global.h"
+#if DEBUG
+#include "debug.h"
+#endif
 #include "gflib.h"
 #include "event_object_lock.h"
 #include "event_object_movement.h"
@@ -114,6 +117,46 @@ static u8 MetatileAtCoordsIsGrassTile(s16 x, s16 y)
 {
     return TestMetatileAttributeBit(MapGridGetMetatileAttributeAt(x, y, METATILE_ATTRIBUTE_TERRAIN), TILE_TERRAIN_GRASS);
 }
+
+#if DEBUG
+void Debug_UseCut(void)
+{
+    s16 x, y;
+    u8 i, j;
+
+    gPartyMenu.slotId = 0;
+    sScheduleOpenDottedHole = FALSE;
+    if (CutMoveRuinValleyCheck() == TRUE)
+    {
+        sScheduleOpenDottedHole = TRUE;
+        FieldCallback_CutGrass();
+        return;
+    }
+    if (CheckObjectGraphicsInFrontOfPlayer(OBJ_EVENT_GFX_CUT_TREE) == TRUE)
+    {
+        FieldCallback_CutTree();
+        return;
+    }
+
+    PlayerGetDestCoords(&gPlayerFacingPosition.x, &gPlayerFacingPosition.y);
+    for (i = 0; i < CUT_SIDE; i++)
+    {
+        y = gPlayerFacingPosition.y - 1 + i;
+        for (j = 0; j < CUT_SIDE; j++)
+        {
+            x = gPlayerFacingPosition.x - 1 + j;
+            if (MapGridGetElevationAt(x, y) == gPlayerFacingPosition.elevation
+             && MetatileAtCoordsIsGrassTile(x, y) == TRUE)
+            {
+                FieldCallback_CutGrass();
+                return;
+            }
+        }
+    }
+    ClearPlayerHeldMovementAndUnfreezeObjectEvents();
+    UnlockPlayerFieldControls();
+}
+#endif
 
 bool8 SetUpFieldMove_Cut(void)
 {

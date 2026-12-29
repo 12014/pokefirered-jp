@@ -46,4 +46,9 @@ bool32 MysteryGiftLink_Recv(struct MysteryGiftLink * link);
 bool32 MysteryGiftLink_Send(struct MysteryGiftLink * link);
 void MysteryGiftLink_InitRecv(struct MysteryGiftLink * link, u32 ident, void * dest);
 
+#if DEBUG
+void MysteryGiftLink_InitLocalServer(struct MysteryGiftLink *link);
+void MysteryGiftLink_InitLocalClient(struct MysteryGiftLink *link);
+#endif
+
 #endif //GUARD_MYSTERY_GIFT_LINK_H

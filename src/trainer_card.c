@@ -1918,16 +1918,14 @@ static void Unref_InitTrainerCard(void (*callback)(void))
     SetMainCallback2(CB2_InitTrainerCard);
 }
 
-// Unused
-static void Unref_InitTrainerCardLink(void (*callback)(void))
+void Debug_ShowLinkTrainerCardFRLG(void (*callback)(void))
 {
     gTrainerCards[0] = sLinkPlayerTrainerCardTemplate1;
     ShowTrainerCardInLink(0, callback);
     SetMainCallback2(CB2_InitTrainerCard);
 }
 
-// Unused
-static void Unref_InitTrainerCardLink2(void (*callback)(void))
+void Debug_ShowLinkTrainerCardRS(void (*callback)(void))
 {
     gTrainerCards[0] = sLinkPlayerTrainerCardTemplate2;
     ShowTrainerCardInLink(0, callback);

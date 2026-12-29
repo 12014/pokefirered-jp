@@ -80,7 +80,7 @@ struct MysteryGiftServerCmd
 
 struct MysteryGiftServer
 {
-    u32 unused;
+    bool32 isLocalLink;
     u32 param;
     u32 funcId;
     u32 cmdidx;
@@ -100,5 +100,10 @@ struct MysteryGiftServer
 void MysterGiftServer_CreateForNews(void);
 void MysterGiftServer_CreateForCard(void);
 u32 MysterGiftServer_Run(u16 * endVal);
+
+#if DEBUG
+void MysteryGiftServer_CreateDebug(u32 type);
+void MysteryGiftServer_CreateLocal(u32 type);
+#endif
 
 #endif //GUARD_MYSTERY_GIFT_SERVER_H

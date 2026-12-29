@@ -53,4 +53,9 @@ void ShowTrainerCardInLink(u8 whoseCard, MainCallback callback);
 u8 GetTrainerCardStars(u8 cardId);
 void TrainerCard_GenerateCardForLinkPlayer(struct TrainerCard *trainerCard);
 
+#if DEBUG
+void Debug_ShowLinkTrainerCardFRLG(void (*callback)(void));
+void Debug_ShowLinkTrainerCardRS(void (*callback)(void));
+#endif
+
 #endif //GUARD_TRAINER_CARD_H

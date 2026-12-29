@@ -627,6 +627,160 @@ static u16 CalculateChecksum(void *data, u16 size)
     return ((checksum >> 16) + checksum);
 }
 
+#if DEBUG
+static u8 Debug_CopySaveSlotData(const struct SaveSectorLocation *locations);
+static u8 Debug_GetSaveValidStatus(const struct SaveSectorLocation *locations);
+
+// The test menu reads sectors by checksum without requiring the save signature.
+static u8 Debug_LoadSaveSlot(const struct SaveSectorLocation *locations)
+{
+    u8 status;
+
+    gSaveDataBufferPtr = &gSaveDataBuffer;
+    status = Debug_GetSaveValidStatus(locations);
+    Debug_CopySaveSlotData(locations);
+    return status;
+}
+
+static u8 Debug_CopySaveSlotData(const struct SaveSectorLocation *locations)
+{
+    u16 i;
+    u16 checksum;
+    u16 sector = NUM_SECTORS_PER_SLOT * (gSaveCounter % NUM_SAVE_SLOTS);
+    u16 id;
+
+    for (i = 0; i < NUM_SECTORS_PER_SLOT; i++)
+    {
+        ReadFlashSector(i + sector, gSaveDataBufferPtr);
+        id = gSaveDataBufferPtr->id;
+        if (id == 0)
+            gLastWrittenSector = i;
+
+        checksum = CalculateChecksum(gSaveDataBufferPtr->data, locations[id].size);
+        if (gSaveDataBufferPtr->checksum == checksum)
+        {
+            u16 j;
+            for (j = 0; j < locations[id].size; j++)
+                locations[id].data[j] = gSaveDataBufferPtr->data[j];
+        }
+    }
+
+    return SAVE_STATUS_OK;
+}
+
+static u8 Debug_GetSaveValidStatus(const struct SaveSectorLocation *locations)
+{
+    u16 sector;
+    bool8 signatureValid;
+    u16 checksum;
+    u32 slot1saveCounter = 0;
+    u32 slot2saveCounter = 0;
+    u8 slot1Status;
+    u8 slot2Status;
+    u32 validSectors;
+    const u32 ALL_SECTORS = (1 << NUM_SECTORS_PER_SLOT) - 1;  // bitmask of all saveblock sectors
+
+    // check save slot 1.
+    validSectors = 0;
+    signatureValid = FALSE;
+    for (sector = 0; sector < NUM_SECTORS_PER_SLOT; sector++)
+    {
+        ReadFlashSector(sector, gSaveDataBufferPtr);
+        signatureValid = TRUE;
+        checksum = CalculateChecksum(gSaveDataBufferPtr->data, locations[gSaveDataBufferPtr->id].size);
+        if (gSaveDataBufferPtr->checksum == checksum)
+        {
+            slot1saveCounter = gSaveDataBufferPtr->counter;
+            validSectors |= 1 << gSaveDataBufferPtr->id;
+        }
+    }
+
+    if (signatureValid)
+    {
+        if (validSectors == ALL_SECTORS)
+            slot1Status = SAVE_STATUS_OK;
+        else
+            slot1Status = SAVE_STATUS_ERROR;
+    }
+    else
+        slot1Status = SAVE_STATUS_EMPTY;
+
+    // check save slot 2.
+    validSectors = 0;
+    signatureValid = FALSE;
+    for (sector = 0; sector < NUM_SECTORS_PER_SLOT; sector++)
+    {
+        ReadFlashSector(NUM_SECTORS_PER_SLOT + sector, gSaveDataBufferPtr);
+        signatureValid = TRUE;
+        checksum = CalculateChecksum(gSaveDataBufferPtr->data, locations[gSaveDataBufferPtr->id].size);
+        if (gSaveDataBufferPtr->checksum == checksum)
+        {
+            slot2saveCounter = gSaveDataBufferPtr->counter;
+            validSectors |= 1 << gSaveDataBufferPtr->id;
+        }
+    }
+
+    if (signatureValid)
+    {
+        if (validSectors == ALL_SECTORS)
+            slot2Status = SAVE_STATUS_OK;
+        else
+            slot2Status = SAVE_STATUS_ERROR;
+    }
+    else
+        slot2Status = SAVE_STATUS_EMPTY;
+
+    if (slot1Status == SAVE_STATUS_OK && slot2Status == SAVE_STATUS_OK)
+    {
+        // Choose counter of the most recent save file
+        if ((slot1saveCounter == -1 && slot2saveCounter == 0) || (slot1saveCounter == 0 && slot2saveCounter == -1))
+        {
+            if ((unsigned)(slot1saveCounter + 1) < (unsigned)(slot2saveCounter + 1))
+                gSaveCounter = slot2saveCounter;
+            else
+                gSaveCounter = slot1saveCounter;
+        }
+        else
+        {
+            if (slot1saveCounter < slot2saveCounter)
+                gSaveCounter = slot2saveCounter;
+            else
+                gSaveCounter = slot1saveCounter;
+        }
+        return SAVE_STATUS_OK;
+    }
+
+    if (slot1Status == SAVE_STATUS_OK)
+    {
+        gSaveCounter = slot1saveCounter;
+        if (slot2Status == SAVE_STATUS_ERROR)
+            return SAVE_STATUS_ERROR;
+        else
+            return SAVE_STATUS_OK;
+    }
+
+    if (slot2Status == SAVE_STATUS_OK)
+    {
+        gSaveCounter = slot2saveCounter;
+        if (slot1Status == SAVE_STATUS_ERROR)
+            return SAVE_STATUS_ERROR;
+        else
+            return SAVE_STATUS_OK;
+    }
+
+    if (slot1Status == SAVE_STATUS_EMPTY && slot2Status == SAVE_STATUS_EMPTY)
+    {
+        gSaveCounter = 0;
+        gLastWrittenSector = 0;
+        return SAVE_STATUS_EMPTY;
+    }
+
+    gSaveCounter = 0;
+    gLastWrittenSector = 0;
+    return SAVE_STATUS_INVALID;
+}
+#endif
+
 static void UpdateSaveAddresses(void)
 {
     int i = 0;
@@ -961,3 +1115,23 @@ void Task_LinkFullSave(u8 taskId)
         break;
     }
 }
+
+#if DEBUG
+u8 Debug_LoadGameSave(void)
+{
+    u8 result;
+
+    if (gFlashMemoryPresent != TRUE)
+    {
+        gSaveFileStatus = SAVE_STATUS_NO_FLASH;
+        return SAVE_STATUS_ERROR;
+    }
+
+    UpdateSaveAddresses();
+    result = Debug_LoadSaveSlot(gRamSaveSectorLocations);
+    LoadSerializedGame();
+    gSaveFileStatus = result;
+    gGameContinueCallback = NULL;
+    return result;
+}
+#endif

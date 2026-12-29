@@ -394,6 +394,19 @@ static const struct SpriteTemplate sSpriteTemplate_Waveform = {
     .callback = SpriteCallbackDummy,
 };
 
+#if DEBUG
+static void Task_DebugStorage(u8 taskId)
+{
+}
+
+static void CreateDebugStorageTask(u8 boxOption)
+{
+    u8 taskId = CreateTask(Task_DebugStorage, 0xFF);
+
+    gTasks[taskId].data[0] = boxOption;
+}
+#endif
+
 static void VBlankCB_PokeStorage(void)
 {
     LoadOam();
@@ -443,6 +456,9 @@ void CB2_ReturnToPokeStorage(void)
     {
         gStorage->boxOption = sCurrentBoxOption;
         gStorage->isReopening = TRUE;
+#if DEBUG
+        CreateDebugStorageTask(gStorage->boxOption);
+#endif
         gStorage->state = 0;
         gStorage->taskId = CreateTask(Task_InitPokeStorage, 3);
         SetHelpContext(HELPCONTEXT_BILLS_PC);

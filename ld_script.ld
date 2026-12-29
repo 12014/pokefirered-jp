@@ -112,6 +112,11 @@ SECTIONS {
         src/field_screen_effect.o(.text);
         src/battle_setup.o(.text);
         src/cable_club.o(.text);
+        src/debug/goto_debug_menu.o(.text);
+        src/debug/taya_debug_menu.o(.text);
+        src/debug/debug_values.o(.text);
+        src/debug/taya_tests.o(.text);
+        src/debug/encounter.o(.text);
         src/trainer_see.o(.text);
         src/wild_encounter.o(.text);
         src/field_effect.o(.text);
@@ -136,6 +141,7 @@ SECTIONS {
         src/shop.o(.text);
         src/special_field_anim.o(.text);
         src/berry.o(.text);
+        src/debug/mon_test.o(.text);
         src/script_menu.o(.text);
         src/naming_screen.o(.text);
         src/money.o(.text);
@@ -192,11 +198,14 @@ SECTIONS {
         src/battle_transition.o(.text);
         src/battle_controller_link_partner.o(.text);
         src/battle_message.o(.text);
+        src/debug/iwasawa_debug_menu.o(.text);
         src/math_util.o(.text);
         src/palette_util.o(.text);
         src/cable_car_util.o(.text);
         src/save.o(.text);
         src/mystery_event_script.o(.text);
+        src/debug/ereader_debug_menu.o(.text);
+        src/debug/ereader_trainer.o(.text);
         src/field_effect_helpers.o(.text);
         src/battle_anim_sound_tasks.o(.text);
         src/battle_controller_safari.o(.text);
@@ -214,8 +223,18 @@ SECTIONS {
         src/diploma.o(.text);
         src/save_failed_screen.o(.text);
         src/clear_save_data_screen.o(.text);
+        src/debug/nakamura_debug_menu.o(.text);
+        src/debug/give_items.o(.text);
+        src/debug/roamer_menu.o(.text);
+        src/debug/field_moves.o(.text);
+        src/debug/storage_test.o(.text);
+        src/debug/party_item_test.o(.text);
+        src/debug/item_icon_test.o(.text);
+        src/debug/random_test.o(.text);
         src/evolution_graphics.o(.text);
         src/fldeff_teleport.o(.text);
+        src/debug/assert.o(.text);
+        src/debug/nohara_debug_menu.o(.text);
         src/new_menu_helpers.o(.text);
         src/tilemap_util.o(.text);
         src/save_menu_util.o(.text);
@@ -236,7 +255,9 @@ SECTIONS {
         src/mailbox_pc.o(.text);
         src/menu.o(.text);
         src/quest_log.o(.text);
+        src/debug/field_menu.o(.text);
         src/help_message.o(.text);
+        src/debug/layout.o(.text);
         src/trainer_fan_club.o(.text);
         src/quest_log_events.o(.text);
         src/union_room.o(.text);
@@ -273,10 +294,13 @@ SECTIONS {
         src/mystery_gift_server.o(.text);
         src/mystery_gift_show_card.o(.text);
         src/mystery_gift_show_news.o(.text);
+        src/debug/mystery_gift_servers.o(.text);
+        src/debug/mystery_gift.o(.text);
         src/wonder_news.o(.text);
         src/seagallop.o(.text);
         src/pokemon_jump.o(.text);
         src/berry_crush.o(.text);
+        src/debug/tamada_debug_menu.o(.text);
         src/wireless_communication_status_screen.o(.text);
         src/spin_trade.o(.text);
         src/braille_text.o(.text);
@@ -284,6 +308,7 @@ SECTIONS {
         src/quest_log_player.o(.text);
         src/dodrio_berry_picking.o(.text);
         src/battle_controller_pokedude.o(.text);
+        src/debug/sogabe_debug_menu.o(.text);
         src/quest_log_objects.o(.text);
         src/dodrio_berry_picking_comm.o(.text);
         src/teachy_tv.o(.text);
@@ -294,6 +319,7 @@ SECTIONS {
         src/renewable_hidden_items.o(.text);
         src/trainer_tower.o(.text);
         src/berry_powder.o(.text);
+        src/debug/battle_message_test.o(.text);
         src/minigame_countdown.o(.text);
         src/berry_fix_program.o(.text);
     } =0
@@ -400,6 +426,7 @@ SECTIONS {
         src/battle_util.o(.rodata);
         src/battle_script_commands.o(.rodata);
         src/battle_controller_player.o(.rodata);
+        src/battle_gfx_sfx_util.o(battle_item_data);
         src/battle_anim_smokescreen.o(.rodata);
         src/battle_controller_opponent.o(.rodata);
         src/battle_controller_link_opponent.o(.rodata);
@@ -413,6 +440,7 @@ SECTIONS {
         src/trade.o(.rodata);
         gTradeCursor_Gfx = sTradeCursor_Tiles - 0x4F8;
         src/trade_scene.o(.rodata);
+        src/new_game.o(.rodata);
         src/overworld.o(.rodata);
         src/tilesets.o(.rodata);
         data/maps.o(.rodata);
@@ -439,6 +467,10 @@ SECTIONS {
         src/field_screen_effect.o(.rodata);
         src/battle_setup.o(.rodata);
         src/cable_club.o(.rodata);
+        src/debug/goto_debug_menu.o(.rodata);
+        src/debug/taya_debug_menu.o(.rodata);
+        src/debug/taya_tests.o(.rodata);
+        src/debug/encounter.o(.rodata);
         src/trainer_see.o(.rodata);
         src/wild_encounter.o(.rodata);
         src/field_effect.o(.rodata);
@@ -458,6 +490,7 @@ SECTIONS {
         src/shop.o(.rodata);
         src/special_field_anim.o(.rodata);
         src/berry.o(.rodata);
+        src/debug/mon_test.o(.rodata);
         src/script_menu.o(.rodata);
         src/naming_screen.o(.rodata);
         src/sound_test.o(.rodata);
@@ -497,7 +530,9 @@ SECTIONS {
         src/battle_transition.o(.rodata);
         src/battle_controller_link_partner.o(.rodata);
         src/battle_message.o(.rodata);
+        src/debug/iwasawa_debug_menu.o(.rodata);
         src/save.o(.rodata);
+        src/debug/ereader_debug_menu.o(.rodata);
         src/field_effect_helpers.o(.rodata);
         src/battle_controller_safari.o(.rodata);
         src/battle_anim_effects_3.o(.rodata);
@@ -513,7 +548,15 @@ SECTIONS {
         src/strings.o(.rodata);
         src/save_failed_screen.o(.rodata);
         src/clear_save_data_screen.o(.rodata);
+        src/debug/nakamura_debug_menu.o(.rodata);
+        src/debug/roamer_menu.o(.rodata);
+        src/debug/field_moves.o(.rodata);
+        src/debug/party_item_test.o(.rodata);
+        src/debug/item_icon_test.o(.rodata);
+        src/debug/random_test.o(.rodata);
         src/evolution_graphics.o(.rodata);
+        src/debug/assert.o(.rodata);
+        src/debug/nohara_debug_menu.o(.rodata);
         src/new_menu_helpers.o(.rodata);
         src/tilemap_util.o(.rodata);
         src/map_preview_screen.o(.rodata);
@@ -533,7 +576,9 @@ SECTIONS {
         src/decoration.o(.rodata);
         src/menu.o(.rodata);
         src/quest_log.o(.rodata);
+        src/debug/field_menu.o(.rodata);
         src/help_message.o(.rodata);
+        src/debug/layout.o(.rodata);
         src/trainer_fan_club.o(.rodata);
         src/quest_log_events.o(.rodata);
         src/union_room.o(.rodata);
@@ -572,12 +617,16 @@ SECTIONS {
         src/mystery_gift_server.o(.rodata);
         src/mystery_gift_show_card.o(.rodata);
         src/mystery_gift_show_news.o(.rodata);
+        src/debug/mystery_gift_servers.o(.rodata);
+        src/debug/mystery_gift_servers.o(.rodata.str1.4);
+        src/debug/mystery_gift.o(.rodata);
         src/mystery_gift_scripts.o(.rodata);
         src/wonder_news.o(.rodata);
         src/wonder_news.o(.rodata.str1.4);
         src/seagallop.o(.rodata);
         src/pokemon_jump.o(.rodata);
         src/berry_crush.o(.rodata);
+        src/debug/tamada_debug_menu.o(.rodata);
         src/wireless_communication_status_screen.o(.rodata);
         src/spin_trade.o(.rodata);
         src/braille_text.o(.rodata);
@@ -585,6 +634,7 @@ SECTIONS {
         src/quest_log_player.o(.rodata);
         src/dodrio_berry_picking.o(.rodata);
         src/battle_controller_pokedude.o(.rodata);
+        src/debug/sogabe_debug_menu.o(.rodata);
         src/teachy_tv.o(.rodata);
         src/digit_obj_util.o(.rodata);
         src/ss_anne.o(.rodata);
@@ -592,11 +642,23 @@ SECTIONS {
         src/renewable_hidden_items.o(.rodata);
         src/trainer_tower_sets.o(.rodata);
         src/trainer_tower.o(.rodata);
+        src/debug/battle_message_test.o(.rodata);
         src/minigame_countdown.o(.rodata);
         src/berry_fix_program.o(.rodata);
+    } =0
 
-        /* These should not be moved to C files */
+    mystery_event_scripts :
+    ALIGN(4)
+    {
         src/mystery_event_msg.o(.rodata);
+        data/debug_mystery_event_scripts.o(.rodata);
+        . = ALIGN(4);
+    } =0
+
+    event_and_sound_data :
+    SUBALIGN(4)
+    {
+        /* These should not be moved to C files */
         data/mystery_event_msg.o(.rodata);
         src/m4a_tables.o(.rodata);
         data/sound_data.o(.rodata);

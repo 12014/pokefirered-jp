@@ -224,6 +224,9 @@ extern const u8 gText_MoveInterfaceType[];
 extern const u8 gText_LinkStandby[];
 extern const u8 gText_BattleMenu[];
 extern const u8 gText_WhatWillPkmnDo[];
+#if DEBUG
+extern const u8 gText_DebugWhatWillPkmnDo[];
+#endif
 
 // battle_script_commands
 extern const u8 gText_BattleYesNoChoice[];

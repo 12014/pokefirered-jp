@@ -51,6 +51,9 @@ static const u16 sReceivedGiftFlags[] = {
 };
 
 static EWRAM_DATA bool32 sStatsEnabled = FALSE;
+#if DEBUG
+static EWRAM_DATA u32 (*sDebugTrainerIds)[5] = NULL;
+#endif
 
 void ClearMysteryGift(void)
 {
@@ -632,3 +635,56 @@ static void IncrementCardStatForNewTrainer(u32 stat, u32 trainerId, u32 * traine
     if (RecordTrainerId(trainerId, trainerIds, size))
         IncrementCardStat(stat);
 }
+
+#if DEBUG
+static bool32 CompareTrainerIdBytes(const u8 *actual, const u8 *expected, u32 size)
+{
+    u32 i;
+
+    for (i = 0; i < size; i++)
+        if (actual[i] != expected[i])
+            return FALSE;
+    return TRUE;
+}
+
+static bool32 TestTrainerIds(const u32 *events, const u32 *expected)
+{
+    sDebugTrainerIds = gSaveBlock1Ptr->mysteryGift.trainerIds;
+    sStatsEnabled = TRUE;
+    ClearSavedTrainerIds();
+    while (*events != (u32)-1)
+    {
+        MysteryGift_TryIncrementStat(events[0], events[1]);
+        events += 2;
+    }
+    return CompareTrainerIdBytes((const u8 *)gSaveBlock1Ptr->mysteryGift.trainerIds, (const u8 *)expected, sizeof(gSaveBlock1Ptr->mysteryGift.trainerIds));
+}
+
+bool32 Debug_TestMysteryGiftTrainerIds(void)
+{
+    static const u32 events[] = {
+        CARD_STAT_NUM_TRADES, 1,
+        CARD_STAT_NUM_TRADES, 2,
+        CARD_STAT_NUM_TRADES, 3,
+        CARD_STAT_NUM_TRADES, 4,
+        CARD_STAT_NUM_TRADES, 5,
+        CARD_STAT_BATTLES_WON, 1,
+        CARD_STAT_BATTLES_WON, 2,
+        CARD_STAT_BATTLES_WON, 3,
+        CARD_STAT_BATTLES_WON, 4,
+        CARD_STAT_BATTLES_WON, 5,
+        CARD_STAT_NUM_TRADES, 5,
+        CARD_STAT_NUM_TRADES, 4,
+        CARD_STAT_NUM_TRADES, 3,
+        CARD_STAT_NUM_TRADES, 2,
+        CARD_STAT_NUM_TRADES, 1,
+        (u32)-1
+    };
+    static const u32 expected[] = {
+        5, 4, 3, 2, 1,
+        1, 2, 3, 4, 5
+    };
+
+    return TestTrainerIds(events, expected);
+}
+#endif

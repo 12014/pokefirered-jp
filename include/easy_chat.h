@@ -4,6 +4,10 @@
 #include "global.h"
 #include "constants/easy_chat.h"
 
+#if DEBUG
+u16 UnlockRandomTrendySaying(void);
+#endif
+
 #define NUM_ALPHABET_ROWS    4
 #define NUM_ALPHABET_COLUMNS 7
 

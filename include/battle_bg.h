@@ -5,6 +5,7 @@
 
 extern const struct BgTemplate gBattleBgTemplates[];
 
+void CB2_InitDebugBattleTransition(void);
 void InitBattleBgsVideo(void);
 void DrawBattleEntryBackground(void);
 void InitLinkBattleVsScreen(u8 taskId);

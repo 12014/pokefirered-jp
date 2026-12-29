@@ -47,4 +47,8 @@ bool8 IsSpecialSEPlaying(void);
 void SetBGMVolume_SuppressHelpSystemReduction(u16 volume);
 void BGMVolumeMax_EnableHelpSystemReduction(void);
 
+#if DEBUG
+void CB2_InitSoundTest(void);
+#endif
+
 #endif // GUARD_SOUND_H

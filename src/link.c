@@ -18,6 +18,9 @@
 #include "overworld.h"
 #include "new_menu_helpers.h"
 #include "link.h"
+#if DEBUG
+#include "cable_club.h"
+#endif
 #include "graphics.h"
 #include "strings.h"
 #include "help_system.h"
@@ -236,7 +239,13 @@ static const struct WindowTemplate sLinkErrorWindowTemplates[] = {
 };
 
 static const u8 sLinkErrorTextColors[] = { 0x00, 0x01, 0x02 };
+#if DEBUG
+#define sLinkErrorColorCodes (sUnusedLinkErrorTexts + 0x105)
+static const u8 sLinkErrorSpace[] = _(" ");
+static const u8 sLinkErrorNewline[] = _("\n");
+#else
 const u32 sUnusedLinkErrorTail[] = { 0x00FFFEFF };
+#endif
 
 bool8 IsWirelessAdapterConnected(void)
 {
@@ -620,6 +629,9 @@ static void ProcessRecvCmds(u8 unused)
                 else
                 {
                     SetBlockReceivedFlag(i);
+#if DEBUG
+                    Debug_SetBlockReceivedFlag(i);
+#endif
                 }
             }
         }
@@ -1466,6 +1478,14 @@ void CB2_LinkError(void)
 
 static void ErrorMsg_MoveCloserToPartner(void)
 {
+#if DEBUG
+    u8 text[50];
+    u8 number[32];
+    u8 bytes[RFU_CHILD_MAX];
+    u16 halfwords[RFU_CHILD_MAX];
+    int i;
+#endif
+
     DecompressAndLoadBgGfxUsingHeap(1, sWirelessLinkDisplayGfx, FALSE, 0, 0);
     CopyToBgTilemapBuffer(1, sWirelessLinkDisplayTilemap, 0, 0);
     CopyBgTilemapBufferToVram(1);
@@ -1474,6 +1494,43 @@ static void ErrorMsg_MoveCloserToPartner(void)
     FillWindowPixelBuffer(2, PIXEL_FILL(0));
     AddTextPrinterParameterized3(0, FONT_NORMAL_COPY_2, 24, 5, sLinkErrorTextColors, 0, gText_CommErrorEllipsis);
     AddTextPrinterParameterized3(2, FONT_NORMAL_COPY_2, 3, 2, sLinkErrorTextColors, 0, gText_MoveCloserToLinkPartner);
+#if DEBUG
+    StringCopy(text, sLinkErrorColorCodes);
+    ConvertIntToHexStringN(number, sLinkErrorBuffer.status, STR_CONV_MODE_LEADING_ZEROS, 8);
+    StringAppend(text, number);
+    StringAppend(text, sLinkErrorNewline);
+    ConvertIntToHexStringN(number, sLinkErrorBuffer.lastSendQueueCount, STR_CONV_MODE_LEADING_ZEROS, 2);
+    StringAppend(text, number);
+    StringAppend(text, sLinkErrorSpace);
+    ConvertIntToHexStringN(number, sLinkErrorBuffer.lastRecvQueueCount, STR_CONV_MODE_LEADING_ZEROS, 2);
+    StringAppend(text, number);
+    AddTextPrinterParameterized3(2, FONT_SMALL, 5, 28, sLinkErrorTextColors, 0, text);
+
+    for (i = 0; i < RFU_CHILD_MAX; i++)
+    {
+        bytes[i] = GetRfuDebugByte(i);
+        halfwords[i] = GetRfuDebugHalfword(i);
+    }
+    text[0] = EOS;
+    if (bytes[0] + bytes[1] + bytes[2] + bytes[3] != 0)
+    {
+        for (i = 0; i < RFU_CHILD_MAX; i++)
+        {
+            ConvertIntToDecimalStringN(number, halfwords[i] % 1000, STR_CONV_MODE_LEADING_ZEROS, 3);
+            StringAppend(text, number);
+            StringAppend(text, sLinkErrorSpace);
+        }
+        StringAppend(text, sLinkErrorNewline);
+        for (i = 0; i < RFU_CHILD_MAX; i++)
+        {
+            ConvertIntToHexStringN(number, bytes[i], STR_CONV_MODE_LEADING_ZEROS, 2);
+            StringAppend(text, number);
+            StringAppend(text, sLinkErrorSpace);
+            StringAppend(text, sLinkErrorSpace);
+        }
+        AddTextPrinterParameterized3(2, FONT_SMALL, 100, 24, sLinkErrorTextColors, 0, text);
+    }
+#endif
     PutWindowTilemap(0);
     PutWindowTilemap(2);
     CopyWindowToVram(0, COPYWIN_NONE); // Does nothing
@@ -1484,9 +1541,26 @@ static void ErrorMsg_MoveCloserToPartner(void)
 
 static void ErrorMsg_CheckConnections(void)
 {
+#if DEBUG
+    u8 text[32];
+    u8 number[32];
+#endif
+
     FillWindowPixelBuffer(1, PIXEL_FILL(0));
     FillWindowPixelBuffer(2, PIXEL_FILL(0));
     AddTextPrinterParameterized3(1, FONT_NORMAL_COPY_2, 3, 0, sLinkErrorTextColors, 0, gText_CommErrorCheckConnections);
+#if DEBUG
+    StringCopy(text, sLinkErrorColorCodes);
+    ConvertIntToHexStringN(number, sLinkErrorBuffer.status, STR_CONV_MODE_LEADING_ZEROS, 8);
+    StringAppend(text, number);
+    StringAppend(text, sLinkErrorSpace);
+    ConvertIntToHexStringN(number, sLinkErrorBuffer.lastSendQueueCount, STR_CONV_MODE_LEADING_ZEROS, 2);
+    StringAppend(text, number);
+    StringAppend(text, sLinkErrorSpace);
+    ConvertIntToHexStringN(number, sLinkErrorBuffer.lastRecvQueueCount, STR_CONV_MODE_LEADING_ZEROS, 2);
+    StringAppend(text, number);
+    AddTextPrinterParameterized3(2, FONT_SMALL, 5, 32, sLinkErrorTextColors, 0, text);
+#endif
     PutWindowTilemap(1);
     PutWindowTilemap(2);
     CopyWindowToVram(1, COPYWIN_NONE); // Does nothing

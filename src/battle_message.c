@@ -21,20 +21,6 @@
 #include "constants/trainers.h"
 #include "constants/weather.h"
 
-struct BattleWindowText
-{
-    u8 fillValue;
-    u8 fontId;
-    u8 x;
-    u8 y;
-    u8 letterSpacing;
-    u8 lineSpacing;
-    u8 speed;
-    u8 fgColor;
-    u8 bgColor;
-    u8 shadowColor;
-};
-
 static EWRAM_DATA u8 sBattlerAbilities[MAX_BATTLERS_COUNT] = {};
 static EWRAM_DATA struct BattleMsgData *sBattleMsgDataPtr = NULL;
 
@@ -411,13 +397,13 @@ static const u8 sText_Trainer1WithdrewPkmn[] = _("{B_TRAINER1_CLASS}の {B_TRAIN
 static const u8 sText_LinkTrainer1WithdrewPkmn[] = _("{B_LINK_OPPONENT1_NAME}は\n{B_BUFF1}を ひっこめた！");
 static const u8 sText_LinkTrainer2WithdrewPkmn[] = _("{B_LINK_SCR_TRAINER_NAME}は\n{B_BUFF1}を ひっこめた！");
 static const u8 sText_WildPkmnPrefix[] = _("やせいの ");
-static const u8 sText_FoePkmnPrefix[] = _("あいての ");
+const u8 sText_FoePkmnPrefix[] = _("あいての ");
 static const u8 sText_FoePkmnPrefix2[] = _("あいての");
-static const u8 sText_AllyPkmnPrefix[] = _("みかたの");
+const u8 sText_AllyPkmnPrefix[] = _("みかたの");
 static const u8 sText_FoePkmnPrefix3[] = _("あいては");
-static const u8 sText_AllyPkmnPrefix2[] = _("みかたは");
+const u8 sText_AllyPkmnPrefix2[] = _("みかたは");
 static const u8 sText_FoePkmnPrefix4[] = _("あいてを");
-static const u8 sText_AllyPkmnPrefix3[] = _("みかたを");
+const u8 sText_AllyPkmnPrefix3[] = _("みかたを");
 static const u8 sText_AttackerUsedX[] = _("{B_ATK_NAME_WITH_PREFIX}{B_BUFF1}\n{B_BUFF2}");
 static const u8 sText_ExclamationMark[] = _("を つかった！");
 static const u8 sText_ExclamationMark2[] = _("した！");
@@ -476,7 +462,7 @@ static const u8 sText_GotchaPkmnCaught[] = _("やったー！\n{B_OPPONENT_MON1_
 static const u8 sText_GotchaPkmnCaught2[] = _("やったー！\n{B_OPPONENT_MON1_NAME}を つかまえたぞ！{WAIT_SE}{PLAY_BGM MUS_CAUGHT}{PAUSE 127}");
 static const u8 sText_GiveNicknameCaptured[] = _("つかまえた {B_OPPONENT_MON1_NAME}に\nニックネームを つけますか？");
 static const u8 sText_PkmnSentToPC[] = _("{B_OPPONENT_MON1_NAME}は {B_PC_CREATOR_NAME} パソコンに\nてんそうされた！");
-static const u8 sText_Someones[] = _("だれかの");
+const u8 sText_Someones[] = _("だれかの");
 static const u8 sText_Bills[] = _("マサキの");
 static const u8 sText_PkmnDataAddedToDex[] = _("{B_OPPONENT_MON1_NAME}の データが あたらしく\nポケモンずかんに セーブされます！\p");
 static const u8 sText_ItIsRaining[] = _("あめが ふっている"); // used only in RSE when a battle starts in a rainy area
@@ -1277,6 +1263,9 @@ const u8 gText_PkmnStoppedEvolving[] = _("あれ……？\n{STR_VAR_1}の へん
 const u8 gText_EllipsisQuestionMark[] = _("……？\p");
 const u8 gText_WhatWillPkmnDo[] = _("{B_ACTIVE_NAME_WITH_PREFIX}は どうする？");
 const u8 gText_WhatWillPlayerThrow[] = _("{B_PLAYER_NAME}は\nなにを なげる？");
+#if DEBUG
+const u8 gText_DebugWhatWillPkmnDo[] = _("{B_ACTIVE_NAME_WITH_PREFIX}は どうする？\nおや Ver200");
+#endif
 const u8 gText_WhatWillOldManDo[] = _("おじいさんは どうする？");
 const u8 gText_LinkStandby[] = _("{PAUSE 16}つうしんたいきちゅう……");
 const u8 gText_BattleMenu[] = _("{PALETTE 5}{COLOR_HIGHLIGHT_SHADOW 13 14 15}たたかう　　バッグ\nポケモン　　にげる");

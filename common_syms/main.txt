@@ -3,8 +3,15 @@ gLinkTransferringData
 gMain
 gKeyRepeatContinueDelay
 gSoftResetDisabled
+#if DEBUG
+0xC
+gVBlankOccurred
+#endif
 gIntrTable
 sVcountAfterSound
+#if DEBUG
+gEnableFrameDropSound
+#endif
 gLinkVSyncDisabled
 IntrMain_Buffer
 sVcountAtIntr

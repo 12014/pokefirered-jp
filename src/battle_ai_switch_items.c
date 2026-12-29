@@ -393,7 +393,11 @@ void AI_TrySwitchOrUseItem(void)
             *(gBattleStruct->monToSwitchIntoId + gActiveBattler) = *(gBattleStruct->AI_monToSwitchIntoId + (GetBattlerPosition(gActiveBattler) >> 1));
             return;
         }
+#if DEBUG
+        else if (!(gDebugBattleFlags & BATTLE_DEBUG_NO_TRAINER_ITEMS) && ShouldUseItem())
+#else
         else if (ShouldUseItem())
+#endif
         {
             return;
         }

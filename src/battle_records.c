@@ -543,3 +543,47 @@ static void LoadFrameGfxOnBg(u8 bg)
     CopyToBgTilemapBufferRect(bg, sTilemap, 0, 0, 32, 32);
     LoadPalette(sPalette, BG_PLTT_ID(0), PLTT_SIZE_4BPP);
 }
+
+#if DEBUG
+static const struct
+{
+    u16 trainerId;
+    u8 name[10];
+} sDebugOpponents[] =
+{
+    { 1, _("NUMBER1") },
+    { 2, _("ナンバー2") },
+    { 3, _("ナンバー3") },
+    { 4, _("ナンバー4") },
+    { 5, _("ナンバー5") },
+    { 6, _("ナンバー6") },
+    { 7, _("ナンバー7") }
+};
+
+static const struct
+{
+    u8 opponent;
+    u8 outcome;
+    u16 unused;
+} sDebugBattles[] =
+{
+    { 1, B_OUTCOME_WON },
+    { 2, B_OUTCOME_WON },
+    { 3, B_OUTCOME_WON },
+    { 4, B_OUTCOME_WON },
+    { 5, B_OUTCOME_WON }
+};
+
+static void UNUSED Debug_InitLinkBattleRecords(void)
+{
+    u32 i;
+
+    ClearPlayerLinkBattleRecords();
+    for (i = 0; i < ARRAY_COUNT(sDebugBattles); i++)
+    {
+        int opponent = sDebugBattles[i].opponent - 1;
+        AddOpponentLinkBattleRecord(&gSaveBlock2Ptr->linkBattleRecords, sDebugOpponents[opponent].name,
+                                    sDebugOpponents[opponent].trainerId, sDebugBattles[i].outcome);
+    }
+}
+#endif

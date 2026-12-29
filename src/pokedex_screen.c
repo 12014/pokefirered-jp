@@ -887,6 +887,9 @@ void DexScreen_LoadResources(void)
     u8 taskId;
 
     natDex = IsNationalPokedexEnabled();
+#if DEBUG
+    gEnableFrameDropSound = FALSE;
+#endif
     m4aSoundVSyncOff();
     SetVBlankCallback(NULL);
     ResetPaletteFade();
@@ -994,6 +997,9 @@ bool8 DoClosePokedex(void)
         FREE_IF_NOT_NULL(GetBgTilemapBuffer(2));
         FREE_IF_NOT_NULL(GetBgTilemapBuffer(3));
         BGMVolumeMax_EnableHelpSystemReduction();
+#if DEBUG
+        gEnableFrameDropSound = FALSE;
+#endif
         break;
     }
     return TRUE;

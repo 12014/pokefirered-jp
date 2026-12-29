@@ -467,6 +467,20 @@ make firered_rev10   # pokefirered_jp_switch.gba
 make leafgreen_rev10 # pokeleafgreen_jp_switch.gba
 ```
 
+## Build the Japanese Debug versions
+
+Debug features are disabled by default. Use the following targets for Rev 0 and Rev 1.
+Each target has a separate directory under `build/`. No original game ROM is required.
+
+```bash
+make firered_debug         # pokefirered_jp_debug.gba
+make leafgreen_debug       # pokeleafgreen_jp_debug.gba
+make firered_rev1_debug    # pokefirered_jp_rev1_debug.gba
+make leafgreen_rev1_debug  # pokeleafgreen_jp_rev1_debug.gba
+```
+
+Hold SELECT on the title screen to open the test menu. Press R and START in the field to open the field debug menu.
+
 # Building guidance
 
 ## Parallel builds
@@ -492,6 +506,10 @@ For contributing, or if you'd simply like to verify that your ROM is identical t
 make compare  # or compare_leafgreen, compare_firered_rev1, compare_leafgreen_rev1
 make compare_firered_rev10
 make compare_leafgreen_rev10
+make compare_firered_debug
+make compare_leafgreen_debug
+make compare_firered_rev1_debug
+make compare_leafgreen_rev1_debug
 ```
 If it matches, you will see the following at the end of the output:
 ```bash

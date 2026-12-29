@@ -1,5 +1,8 @@
 #include "global.h"
 #include "gflib.h"
+#if DEBUG
+#include "event_data.h"
+#endif
 #include "menu_indicators.h"
 #include "new_menu_helpers.h"
 #include "mystery_gift.h"
@@ -109,15 +112,29 @@ static const struct WonderGraphics sNewsGraphics[NUM_WONDER_BGS] = {
 
 bool32 WonderNews_Init(const struct WonderNews * news)
 {
+#if !DEBUG
     if (news == NULL)
         return FALSE;
+#endif
     sWonderNewsData = AllocZeroed(sizeof(*sWonderNewsData));
     if (sWonderNewsData == NULL)
         return FALSE;
-    sWonderNewsData->news = *news;
-    if (sWonderNewsData->news.bgType >= NUM_WONDER_BGS)
-        sWonderNewsData->news.bgType = 0;
-    sWonderNewsData->gfx = &sNewsGraphics[sWonderNewsData->news.bgType];
+#if DEBUG
+    if (news == NULL)
+    {
+        memset(&sWonderNewsData->news, 1, sizeof(sWonderNewsData->news));
+        sWonderNewsData->news.bgType = gSpecialVar_0x8004 % NUM_WONDER_BGS;
+        gSpecialVar_0x8004 = (sWonderNewsData->news.bgType + 1) % NUM_WONDER_BGS;
+        sWonderNewsData->gfx = &sNewsGraphics[sWonderNewsData->news.bgType];
+    }
+    else
+#endif
+    {
+        sWonderNewsData->news = *news;
+        if (sWonderNewsData->news.bgType >= NUM_WONDER_BGS)
+            sWonderNewsData->news.bgType = 0;
+        sWonderNewsData->gfx = &sNewsGraphics[sWonderNewsData->news.bgType];
+    }
     sWonderNewsData->arrowTaskId = TASK_NONE;
     return TRUE;
 }

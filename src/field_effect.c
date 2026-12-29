@@ -871,7 +871,11 @@ static void HallOfFameRecordEffect_WaitForSoundAndEnd(struct Task *task)
 static u8 CreateGlowingPokeballsEffect(s16 numMons, s16 x, s16 y, bool16 playHealSe)
 {
     u8 spriteId;
+#if DEBUG
+    static struct Sprite *sprite;
+#else
     struct Sprite *sprite;
+#endif
     spriteId = CreateInvisibleSprite(SpriteCB_PokeballGlowEffect);
     sprite = &gSprites[spriteId];
     sprite->x2 = x;

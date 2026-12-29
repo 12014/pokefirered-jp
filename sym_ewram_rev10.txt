@@ -6,6 +6,7 @@
 	.include "src/sprite.o"
 	.include "src/string_util.o"
 	.include "src/link.o"
+gDebugAutoBattleCount:
 	.space 8
 	.include "src/battle_controllers.o"
 	.include "src/battle_main.o"

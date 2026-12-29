@@ -157,8 +157,6 @@ struct SpinTradeLinkStats
 
 static struct SpinTradeLinkStats sSpinTradeLinkStats;
 
-extern struct SpinTradeLinkStats sRfuDebug;
-
 static const u16 sSpinTradeBallPaletteData[] = INCBIN_U16("graphics/spin_trade/ball.gbapal");
 static const u16 sSpinTradePlatformPalette1[] = INCBIN_U16("graphics/spin_trade/platform_1.gbapal");
 static const u16 sSpinTradePlatformPalette2[] = INCBIN_U16("graphics/spin_trade/platform_2.gbapal");

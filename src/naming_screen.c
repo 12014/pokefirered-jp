@@ -2338,7 +2338,7 @@ static bool8 IsWideLetter(u8 character)
     return FALSE;
 }
 
-static void Debug_NamingScreenPlayer(void)
+void Debug_NamingScreenPlayer(void)
 {
     DoNamingScreen(NAMING_SCREEN_PLAYER, gSaveBlock2Ptr->playerName, gSaveBlock2Ptr->playerGender, MON_MALE, 0, CB2_ReturnToFieldWithOpenMenu);
 }

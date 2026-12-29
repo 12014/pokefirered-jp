@@ -191,6 +191,9 @@ static u8 setup##_callback(struct ObjectEvent *objectEvent, struct Sprite *sprit
     return 0;                                                                                    \
 }
 
+#if DEBUG
+EWRAM_DATA u8 gDebugActiveObjectEventCount = 0;
+#endif
 EWRAM_DATA u8 sCurrentReflectionType = 0;
 EWRAM_DATA u16 sCurrentSpecialObjectPaletteTag = 0;
 
@@ -1218,6 +1221,9 @@ static void ClearAllObjectEvents(void)
 
     for (i = 0; i < OBJECT_EVENTS_COUNT; i++)
         ClearObjectEvent(&gObjectEvents[i]);
+#if DEBUG
+    gDebugActiveObjectEventCount = 0;
+#endif
 }
 
 void ResetObjectEvents(void)
@@ -1385,6 +1391,9 @@ static u8 InitObjectEventStateFromTemplate(const struct ObjectEventTemplate *tem
         if (objectEvent->rangeY == 0)
             objectEvent->rangeY++;
     }
+#if DEBUG
+    gDebugActiveObjectEventCount++;
+#endif
     return objectEventId;
 }
 
@@ -1526,6 +1535,9 @@ static void RemoveObjectEvent(struct ObjectEvent *objectEvent)
 {
     objectEvent->active = FALSE;
     RemoveObjectEventInternal(objectEvent);
+#if DEBUG
+    gDebugActiveObjectEventCount--;
+#endif
 }
 
 void RemoveObjectEventByLocalIdAndMap(u8 localId, u8 mapNum, u8 mapGroup)
@@ -1584,6 +1596,9 @@ static u8 TrySetupObjectEventSprite(const struct ObjectEventTemplate *objectEven
     spriteId = CreateSprite(spriteTemplate, 0, 0, 0);
     if (spriteId == MAX_SPRITES)
     {
+#if DEBUG
+        gDebugActiveObjectEventCount--;
+#endif
         gObjectEvents[objectEventId].active = FALSE;
         return OBJECT_EVENTS_COUNT;
     }
@@ -1869,11 +1884,19 @@ void SpawnObjectEventsOnReturnToField(s16 x, s16 y)
 {
     u8 i;
 
+#if DEBUG
+    gDebugActiveObjectEventCount = 0;
+#endif
     ClearPlayerAvatarInfo();
     for (i = 0; i < OBJECT_EVENTS_COUNT; i++)
     {
         if (gObjectEvents[i].active)
+        {
             SpawnObjectEventOnReturnToField(i, x, y);
+#if DEBUG
+            gDebugActiveObjectEventCount++;
+#endif
+        }
     }
     CreateReflectionEffectSprites();
 }

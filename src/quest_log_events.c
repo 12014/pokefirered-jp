@@ -1,5 +1,8 @@
 #include "global.h"
 #include "gflib.h"
+#if DEBUG
+#include "debug.h"
+#endif
 #include "battle.h"
 #include "data.h"
 #include "dynamic_placeholder_text_util.h"
@@ -2219,3 +2222,28 @@ static const u16 *LoadEvent_ArrivedInLocation(const u16 *eventData)
     return r4 + 1;
 }
 
+#if DEBUG
+void Debug_PreviewQuestLogEvent(u16 eventId, u16 *dest, const void *data)
+{
+    sRecordEventFuncs[eventId](dest, data);
+    sLoadEventFuncs[eventId](dest);
+}
+
+void Debug_PreviewWildBattle(u16 *dest, const void *data, u8 caught, u8 defeated)
+{
+    u8 *counts = (u8 *)(dest + 4);
+
+    sRecordEventFuncs[QL_EVENT_DEFEATED_WILD_MON](dest, data);
+    counts[0] = defeated;
+    counts[1] = caught;
+    sLoadEventFuncs[QL_EVENT_DEFEATED_WILD_MON](dest);
+}
+
+void Debug_PreviewChampionBattle(u8 counter, u16 *dest, const void *data)
+{
+    sRecordEventFuncs[QL_EVENT_DEFEATED_CHAMPION](dest, data);
+    gQuestLogRepeatEventTracker.counter = counter;
+    sLoadEventFuncs[QL_EVENT_DEFEATED_CHAMPION](dest);
+    gQuestLogRepeatEventTracker.counter = 0;
+}
+#endif
